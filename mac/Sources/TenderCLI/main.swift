@@ -29,7 +29,7 @@ struct StreamOptions {
     var host = "127.0.0.1"
     var port: UInt16 = 7420
     var seconds: TimeInterval?
-    var showsMotion = false
+    var motionTickInterval: TimeInterval?
     var traces = false
 
     init(arguments: [String]) {
@@ -43,7 +43,9 @@ struct StreamOptions {
             case "--seconds":
                 seconds = remaining.next().flatMap(TimeInterval.init)
             case "--motion":
-                showsMotion = true
+                motionTickInterval = 1.0 / 60.0
+            case "--typing":
+                motionTickInterval = 0.3
             case "--trace":
                 traces = true
             default:
@@ -65,8 +67,10 @@ func stream(_ options: StreamOptions) async -> Int32 {
         )
         print("connecting to \(options.host):\(options.port)")
         let run = Task { try await session.run(displayName: "Tender") }
-        if options.showsMotion {
-            Task { @MainActor in await MotionTestWindow.showWhenDisplayAppears(named: "Tender") }
+        if let tickInterval = options.motionTickInterval {
+            Task { @MainActor in
+                await MotionTestWindow.showWhenDisplayAppears(named: "Tender", tickInterval: tickInterval)
+            }
         }
         let interrupt = InterruptHandler { run.cancel() }
         if let seconds = options.seconds {
@@ -96,7 +100,7 @@ func record(_ options: RecordOptions) async -> Int32 {
         )
         let displayID = try await session.start(named: "Tender", geometry: foldUnfolded)
         EventPump.run(for: 1)
-        let motion = MotionTestWindow(on: displayID)
+        let motion = MotionTestWindow(on: displayID, tickInterval: 1.0 / 60.0)
         motion?.show()
         EventPump.run(for: options.seconds)
         motion?.close()
@@ -129,6 +133,6 @@ case "stream":
     NSApplication.shared.run()
 default:
     print("usage: tender-cli record [--seconds N] [--output path.h264]")
-    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N] [--motion] [--trace]")
+    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N] [--motion | --typing] [--trace]")
     exit(2)
 }

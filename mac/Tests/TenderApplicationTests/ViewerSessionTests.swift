@@ -85,6 +85,30 @@ final class ViewerSessionTests: XCTestCase {
         XCTAssertEqual(summary.maximum, 0.040, accuracy: 0.0001)
     }
 
+    func testRepeatedImagesAreLeftOutOfLatency() async throws {
+        let clock = ManualClock(now: 100)
+        let observer = RecordingLatencyObserver()
+        let repeated = EncodedFrame(payload: Data([9]), isKeyframe: false, presentationTime: 90, repeatsPreviousImage: true)
+        let link = ScriptedViewerLink(events: [
+            .screen(unfolded),
+            .frameRendered(presentationTime: 90),
+            .frameRendered(presentationTime: 100 - 0.030),
+            .framesDropped(0),
+        ])
+        link.onEvent = { event in
+            if case .framesDropped = event {
+                clock.advance(by: ViewerSession.latencyReportInterval)
+            }
+        }
+
+        try await makeSession(source: SpyFrameSource(emitOnStart: repeated), link: link, clock: clock, observer: observer)
+            .run(displayName: "Tender")
+
+        let summary = try XCTUnwrap(observer.summaries.first)
+        XCTAssertEqual(summary.renderedFrames, 1)
+        XCTAssertEqual(summary.maximum, 0.030, accuracy: 0.0001)
+    }
+
     func testDisconnectTearsEverythingDown() async throws {
         let display = SpyVirtualDisplay()
         let link = ScriptedViewerLink(events: [.screen(unfolded)], failure: TestError.dropped)

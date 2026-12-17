@@ -41,7 +41,7 @@ final class VideoToolboxH264Encoder {
         VTCompressionSessionPrepareToEncodeFrames(session)
     }
 
-    func encode(_ pixelBuffer: CVPixelBuffer, at time: CMTime, forceKeyframe: Bool) {
+    func encode(_ pixelBuffer: CVPixelBuffer, at time: CMTime, forceKeyframe: Bool, repeatsPreviousImage: Bool) {
         let properties = forceKeyframe ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue] as CFDictionary : nil
         VTCompressionSessionEncodeFrame(
             session,
@@ -51,7 +51,9 @@ final class VideoToolboxH264Encoder {
             frameProperties: properties,
             infoFlagsOut: nil
         ) { [deliver] status, _, sampleBuffer in
-            guard status == noErr, let sampleBuffer, let frame = Self.encodedFrame(from: sampleBuffer) else {
+            guard status == noErr,
+                  let sampleBuffer,
+                  let frame = Self.encodedFrame(from: sampleBuffer, repeatsPreviousImage: repeatsPreviousImage) else {
                 return
             }
             deliver(frame)
@@ -80,7 +82,7 @@ final class VideoToolboxH264Encoder {
         }
     }
 
-    private static func encodedFrame(from sampleBuffer: CMSampleBuffer) -> EncodedFrame? {
+    private static func encodedFrame(from sampleBuffer: CMSampleBuffer, repeatsPreviousImage: Bool) -> EncodedFrame? {
         guard let dataBuffer = sampleBuffer.dataBuffer,
               let units = try? dataBuffer.dataBytes() else {
             return nil
@@ -93,7 +95,8 @@ final class VideoToolboxH264Encoder {
         return EncodedFrame(
             payload: payload,
             isKeyframe: isKeyframe,
-            presentationTime: sampleBuffer.presentationTimeStamp.seconds
+            presentationTime: sampleBuffer.presentationTimeStamp.seconds,
+            repeatsPreviousImage: repeatsPreviousImage
         )
     }
 

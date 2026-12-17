@@ -10,8 +10,8 @@ public enum ScreenCaptureError: Error, Equatable {
 public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStreamOutput {
     private static let displayLookupAttempts = 20
     private static let displayLookupInterval: UInt64 = 250_000_000
-    private static let decoderFlushFrames = 3
-    private static let idleBeforeFlush: DispatchTimeInterval = .milliseconds(34)
+    private static let decoderFlushFrames = 2
+    private static let idleBeforeFlush: DispatchTimeInterval = .milliseconds(20)
     private static let decoderFlushInterval: DispatchTimeInterval = .milliseconds(16)
 
     private let settings: H264EncoderSettings
@@ -72,7 +72,7 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
     ) {
         lastPixelBuffer = pixelBuffer
         frameGeneration += 1
-        encoder.encode(pixelBuffer, at: time, forceKeyframe: forceKeyframe)
+        encoder.encode(pixelBuffer, at: time, forceKeyframe: forceKeyframe, repeatsPreviousImage: false)
         scheduleDecoderFlush(after: Self.idleBeforeFlush, remaining: Self.decoderFlushFrames, generation: frameGeneration)
     }
 
@@ -84,7 +84,7 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
             guard generation == frameGeneration, let encoder, let lastPixelBuffer else {
                 return
             }
-            encoder.encode(lastPixelBuffer, at: Self.hostTime(), forceKeyframe: false)
+            encoder.encode(lastPixelBuffer, at: Self.hostTime(), forceKeyframe: false, repeatsPreviousImage: true)
             scheduleDecoderFlush(after: Self.decoderFlushInterval, remaining: remaining - 1, generation: generation)
         }
     }

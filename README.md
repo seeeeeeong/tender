@@ -16,7 +16,7 @@ Install and open the app (`android/README.md`), then from `mac/`:
 
 Over USB, run `adb forward tcp:7420 tcp:7420` first and omit `--host`.
 
-`--motion` puts an animated test window on the virtual display and `--trace` prints protocol events. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
+`--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
 
 ## Measured latency (Galaxy Z Fold 8, motion test window)
 
@@ -26,8 +26,9 @@ Over USB, run `adb forward tcp:7420 tcp:7420` first and omit `--host`.
 | Hotspot | cover 1248 x 1972 | 26 ms | 35 ms |
 | USB | unfolded 2448 x 1848 | 28 ms | 37 ms |
 | Hotspot | unfolded 2448 x 1848 | 33 ms | 42 ms |
+| Hotspot | unfolded, `--typing` | 31 to 44 ms | 45 to 86 ms |
 
-The phone's hardware decoder holds a frame until more input arrives, so after the screen goes idle for 34 ms the Mac re-encodes the last image three times to push the final frame out.
+The phone's hardware decoder holds one frame until the next input arrives. When the screen goes idle for 20 ms the Mac re-encodes the last image twice to push the final frame out. These repeat frames are left out of the latency statistics.
 
 ## Record from the virtual display
 

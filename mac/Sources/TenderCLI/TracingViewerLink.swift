@@ -15,9 +15,6 @@ final class TracingViewerLink: ViewerLinkPort, @unchecked Sendable {
         return AsyncThrowingStream {
             var iterator = events.makeAsyncIterator()
             while let event = try await iterator.next() {
-                if case .frameRendered = event {
-                    return event
-                }
                 Self.trace("event \(event)", since: startedAt)
                 return event
             }
@@ -31,9 +28,10 @@ final class TracingViewerLink: ViewerLinkPort, @unchecked Sendable {
     }
 
     func accept(_ frame: EncodedFrame) throws {
-        if frame.isKeyframe {
-            Self.trace("keyframe \(frame.payload.count) bytes", since: startedAt)
-        }
+        Self.trace(
+            "\(frame.isKeyframe ? "keyframe" : "frame") pts=\(String(format: "%.3f", frame.presentationTime)) \(frame.payload.count) bytes",
+            since: startedAt
+        )
         try inner.accept(frame)
     }
 

@@ -13,6 +13,7 @@ public final class ViewerSession {
     private var geometry: DisplayGeometry?
     private var latencyWindow = LatencyWindow()
     private var latencyWindowStart: TimeInterval = 0
+    private let repeatedFrames = RepeatedFrameLedger()
 
     public init(
         display: VirtualDisplayPort,
@@ -49,7 +50,9 @@ public final class ViewerSession {
         case .keyframeRequested:
             source.requestKeyframe()
         case let .frameRendered(presentationTime):
-            latencyWindow.record(latency: clock.now() - presentationTime)
+            if !repeatedFrames.consume(presentationTime) {
+                latencyWindow.record(latency: clock.now() - presentationTime)
+            }
             reportLatencyIfDue()
         case let .framesDropped(count):
             latencyWindow.recordDropped(count)
@@ -73,7 +76,11 @@ public final class ViewerSession {
         geometry = next
         try link.announceStream(next)
         let link = self.link
+        let repeatedFrames = self.repeatedFrames
         try await source.start(display: id, geometry: next) { frame in
+            if frame.repeatsPreviousImage {
+                repeatedFrames.remember(frame.presentationTime)
+            }
             try? link.accept(frame)
         }
     }

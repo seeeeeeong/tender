@@ -10,9 +10,11 @@ final class MotionTestWindow {
     private let label = NSTextField(labelWithString: "")
     private let box = NSView()
     private let startedAt = Date()
+    private let tickInterval: TimeInterval
     private var timer: Timer?
 
-    init?(on display: DisplayID) {
+    init?(on display: DisplayID, tickInterval: TimeInterval) {
+        self.tickInterval = tickInterval
         guard let screen = NSScreen.screens.first(where: { Self.id(of: $0) == display.rawValue }) else {
             return nil
         }
@@ -30,11 +32,11 @@ final class MotionTestWindow {
         layOut()
     }
 
-    static func showWhenDisplayAppears(named name: String) async {
+    static func showWhenDisplayAppears(named name: String, tickInterval: TimeInterval) async {
         for _ in 0..<40 {
             if let screen = NSScreen.screens.first(where: { $0.localizedName == name }),
                let id = id(of: screen),
-               let window = MotionTestWindow(on: DisplayID(id)) {
+               let window = MotionTestWindow(on: DisplayID(id), tickInterval: tickInterval) {
                 window.show()
                 retained.append(window)
                 return
@@ -47,7 +49,7 @@ final class MotionTestWindow {
 
     func show() {
         window.orderFrontRegardless()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: tickInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
     }
