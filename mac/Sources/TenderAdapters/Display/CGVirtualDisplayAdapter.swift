@@ -1,0 +1,76 @@
+import CGVirtualDisplayBridge
+import Foundation
+import TenderDomain
+
+public enum VirtualDisplayError: Error, Equatable {
+    case unsupportedScale(Int)
+    case creationRejected
+    case modeRejected(DisplayGeometry)
+    case notCreated
+}
+
+public final class CGVirtualDisplayAdapter: VirtualDisplayPort {
+    private static let supportedScale = 2
+    private static let maxPixels: UInt32 = 8192
+    private static let refreshRate: CGFloat = 60
+
+    private var display: CGVirtualDisplay?
+
+    public init() {}
+
+    public func create(named name: String, geometry: DisplayGeometry) throws -> DisplayID {
+        try Self.requireSupportedScale(geometry)
+        guard let display = CGVirtualDisplay(descriptor: Self.descriptor(named: name)) else {
+            throw VirtualDisplayError.creationRejected
+        }
+        try Self.apply(geometry, to: display)
+        self.display = display
+        return DisplayID(display.displayID)
+    }
+
+    public func reconfigure(to geometry: DisplayGeometry) throws {
+        try Self.requireSupportedScale(geometry)
+        guard let display else {
+            throw VirtualDisplayError.notCreated
+        }
+        try Self.apply(geometry, to: display)
+    }
+
+    public func destroy() {
+        display = nil
+    }
+
+    private static func requireSupportedScale(_ geometry: DisplayGeometry) throws {
+        guard geometry.scale == supportedScale else {
+            throw VirtualDisplayError.unsupportedScale(geometry.scale)
+        }
+    }
+
+    private static func descriptor(named name: String) -> CGVirtualDisplayDescriptor {
+        let descriptor = CGVirtualDisplayDescriptor()
+        descriptor.queue = DispatchQueue.main
+        descriptor.name = name
+        descriptor.maxPixelsWide = maxPixels
+        descriptor.maxPixelsHigh = maxPixels
+        descriptor.sizeInMillimeters = CGSize(width: 160, height: 145)
+        descriptor.vendorID = 0x7E4D
+        descriptor.productID = 0x0001
+        descriptor.serialNum = 0x0001
+        return descriptor
+    }
+
+    private static func apply(_ geometry: DisplayGeometry, to display: CGVirtualDisplay) throws {
+        let settings = CGVirtualDisplaySettings()
+        settings.hiDPI = 1
+        settings.modes = [
+            CGVirtualDisplayMode(
+                width: UInt(geometry.widthPoints),
+                height: UInt(geometry.heightPoints),
+                refreshRate: refreshRate
+            ),
+        ]
+        guard display.apply(settings) else {
+            throw VirtualDisplayError.modeRejected(geometry)
+        }
+    }
+}
