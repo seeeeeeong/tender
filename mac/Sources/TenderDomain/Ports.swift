@@ -17,3 +17,8 @@ public protocol FrameSinkPort: AnyObject, Sendable {
     func accept(_ frame: EncodedFrame) throws
     func close() throws
 }
+
+public protocol ViewerLinkPort: FrameSinkPort {
+    func connect() async throws -> AsyncThrowingStream<ViewerScreen, Error>
+    func announceStream(_ geometry: DisplayGeometry) throws
+}

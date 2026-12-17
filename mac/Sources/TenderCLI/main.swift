@@ -25,6 +25,54 @@ struct RecordOptions {
     }
 }
 
+struct StreamOptions {
+    var host = "127.0.0.1"
+    var port: UInt16 = 7420
+    var seconds: TimeInterval?
+
+    init(arguments: [String]) {
+        var remaining = arguments.makeIterator()
+        while let argument = remaining.next() {
+            switch argument {
+            case "--host":
+                host = remaining.next() ?? host
+            case "--port":
+                port = remaining.next().flatMap(UInt16.init) ?? port
+            case "--seconds":
+                seconds = remaining.next().flatMap(TimeInterval.init)
+            default:
+                continue
+            }
+        }
+    }
+}
+
+func stream(_ options: StreamOptions) async -> Int32 {
+    do {
+        let session = ViewerSession(
+            display: CGVirtualDisplayAdapter(),
+            source: ScreenCaptureFrameSource(),
+            link: try TCPViewerLink(host: options.host, port: options.port)
+        )
+        print("connecting to \(options.host):\(options.port)")
+        let run = Task { try await session.run(displayName: "Tender") }
+        let interrupt = InterruptHandler { run.cancel() }
+        if let seconds = options.seconds {
+            Task {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                run.cancel()
+            }
+        }
+        try await run.value
+        withExtendedLifetime(interrupt) {}
+        print("viewer disconnected")
+        return 0
+    } catch {
+        print("error=\(error)")
+        return 1
+    }
+}
+
 @MainActor
 func record(_ options: RecordOptions) async -> Int32 {
     do {
@@ -56,8 +104,14 @@ NSApplication.shared.setActivationPolicy(.accessory)
 NSApplication.shared.finishLaunching()
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-guard arguments.first == "record" else {
+let commandArguments = Array(arguments.dropFirst())
+switch arguments.first {
+case "record":
+    exit(await record(RecordOptions(arguments: commandArguments)))
+case "stream":
+    exit(await stream(StreamOptions(arguments: commandArguments)))
+default:
     print("usage: tender-cli record [--seconds N] [--output path.h264]")
+    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N]")
     exit(2)
 }
-exit(await record(RecordOptions(arguments: Array(arguments.dropFirst()))))

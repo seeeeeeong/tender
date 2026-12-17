@@ -9,6 +9,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TenderDomain"),
+        .target(name: "TenderProtocol"),
         .target(
             name: "TenderApplication",
             dependencies: ["TenderDomain"]
@@ -19,11 +20,12 @@ let package = Package(
         ),
         .target(
             name: "TenderAdapters",
-            dependencies: ["TenderDomain", "CGVirtualDisplayBridge"],
+            dependencies: ["TenderDomain", "TenderProtocol", "CGVirtualDisplayBridge"],
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("VideoToolbox"),
                 .linkedFramework("CoreMedia"),
+                .linkedFramework("Network"),
             ]
         ),
         .executableTarget(
@@ -34,6 +36,10 @@ let package = Package(
         .testTarget(
             name: "TenderApplicationTests",
             dependencies: ["TenderApplication"]
+        ),
+        .testTarget(
+            name: "TenderProtocolTests",
+            dependencies: ["TenderProtocol"]
         ),
         .testTarget(
             name: "TenderAdaptersTests",
