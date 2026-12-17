@@ -2,29 +2,59 @@ import Foundation
 import TenderDomain
 
 public final class ViewerSession {
+    public static let latencyReportInterval: TimeInterval = 5
+
     private let display: VirtualDisplayPort
     private let source: FrameSourcePort
     private let link: ViewerLinkPort
+    private let clock: ClockPort
+    private let latencyObserver: LatencyObserverPort
     private var displayID: DisplayID?
     private var geometry: DisplayGeometry?
+    private var latencyWindow = LatencyWindow()
+    private var latencyWindowStart: TimeInterval = 0
 
-    public init(display: VirtualDisplayPort, source: FrameSourcePort, link: ViewerLinkPort) {
+    public init(
+        display: VirtualDisplayPort,
+        source: FrameSourcePort,
+        link: ViewerLinkPort,
+        clock: ClockPort,
+        latencyObserver: LatencyObserverPort
+    ) {
         self.display = display
         self.source = source
         self.link = link
+        self.clock = clock
+        self.latencyObserver = latencyObserver
     }
 
     public func run(displayName: String) async throws {
-        let screens = try await link.connect()
+        let events = try await link.connect()
+        latencyWindowStart = clock.now()
         do {
-            for try await screen in screens {
-                try await show(GeometryPolicy.geometry(for: screen), displayName: displayName)
+            for try await event in events {
+                try await handle(event, displayName: displayName)
             }
         } catch {
             await tearDown()
             throw error
         }
         await tearDown()
+    }
+
+    private func handle(_ event: ViewerEvent, displayName: String) async throws {
+        switch event {
+        case let .screen(screen):
+            try await show(GeometryPolicy.geometry(for: screen), displayName: displayName)
+        case .keyframeRequested:
+            source.requestKeyframe()
+        case let .frameRendered(presentationTime):
+            latencyWindow.record(latency: clock.now() - presentationTime)
+            reportLatencyIfDue()
+        case let .framesDropped(count):
+            latencyWindow.recordDropped(count)
+            reportLatencyIfDue()
+        }
     }
 
     private func show(_ next: DisplayGeometry, displayName: String) async throws {
@@ -46,6 +76,15 @@ public final class ViewerSession {
         try await source.start(display: id, geometry: next) { frame in
             try? link.accept(frame)
         }
+    }
+
+    private func reportLatencyIfDue() {
+        let now = clock.now()
+        guard now - latencyWindowStart >= Self.latencyReportInterval, !latencyWindow.isEmpty else {
+            return
+        }
+        latencyObserver.observe(latencyWindow.close())
+        latencyWindowStart = now
     }
 
     private func tearDown() async {

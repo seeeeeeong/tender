@@ -12,11 +12,15 @@ public enum ViewerLinkError: Error, Equatable {
 
 public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
     private static let receiveChunk = 64 * 1024
+    private static let maxFramesInFlight = 3
 
     private let host: NWEndpoint.Host
     private let port: NWEndpoint.Port
     private let queue = DispatchQueue(label: "tender.link")
+    private let lock = NSLock()
     private var connection: NWConnection?
+    private var events: AsyncThrowingStream<ViewerEvent, Error>.Continuation?
+    private var gate = FrameGate(maxInFlight: maxFramesInFlight)
 
     public init(host: String, port: UInt16) throws {
         guard let port = NWEndpoint.Port(rawValue: port) else {
@@ -26,47 +30,72 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
         self.port = port
     }
 
-    public func connect() async throws -> AsyncThrowingStream<ViewerScreen, Error> {
+    public func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error> {
         let connection = NWConnection(host: host, port: port, using: Self.parameters())
         try await Self.waitUntilReady(connection, on: queue)
-        self.connection = connection
         return AsyncThrowingStream { continuation in
             continuation.onTermination = { _ in connection.cancel() }
+            lock.withLock {
+                self.connection = connection
+                self.events = continuation
+                self.gate = FrameGate(maxInFlight: Self.maxFramesInFlight)
+            }
             receive(on: connection, decoder: MessageDecoder(), continuation: continuation)
         }
     }
 
     public func announceStream(_ geometry: DisplayGeometry) throws {
-        try send(.streamStart(
+        let connection = try activeConnection()
+        let message = TenderMessage.streamStart(
             widthPixels: UInt32(geometry.widthPixels),
             heightPixels: UInt32(geometry.heightPixels)
-        ))
+        )
+        connection.send(content: MessageEncoder.encode(message), completion: .idempotent)
     }
 
     public func accept(_ frame: EncodedFrame) throws {
-        try send(.videoFrame(
+        let connection = try activeConnection()
+        guard lock.withLock({ gate.admit(isKeyframe: frame.isKeyframe) }) == .send else {
+            return
+        }
+        let message = TenderMessage.videoFrame(
             isKeyframe: frame.isKeyframe,
             presentationTimeMicros: UInt64(max(0, frame.presentationTime * 1_000_000)),
             data: frame.payload
-        ))
+        )
+        connection.send(content: MessageEncoder.encode(message), completion: .contentProcessed { [weak self] _ in
+            self?.frameSent()
+        })
     }
 
     public func close() throws {
-        connection?.cancel()
-        connection = nil
+        lock.withLock {
+            connection?.cancel()
+            connection = nil
+            events = nil
+        }
     }
 
-    private func send(_ message: TenderMessage) throws {
-        guard let connection else {
+    private func activeConnection() throws -> NWConnection {
+        guard let connection = lock.withLock({ connection }) else {
             throw ViewerLinkError.notConnected
         }
-        connection.send(content: MessageEncoder.encode(message), completion: .idempotent)
+        return connection
+    }
+
+    private func frameSent() {
+        let (completion, events) = lock.withLock { (gate.complete(), self.events) }
+        guard completion.requestKeyframe else {
+            return
+        }
+        events?.yield(.framesDropped(completion.droppedFrames))
+        events?.yield(.keyframeRequested)
     }
 
     private func receive(
         on connection: NWConnection,
         decoder: MessageDecoder,
-        continuation: AsyncThrowingStream<ViewerScreen, Error>.Continuation
+        continuation: AsyncThrowingStream<ViewerEvent, Error>.Continuation
     ) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: Self.receiveChunk) { [weak self] data, _, isComplete, error in
             if let error {
@@ -76,8 +105,8 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
             var decoder = decoder
             do {
                 for message in try decoder.append(data ?? Data()) {
-                    if let screen = try Self.screen(from: message) {
-                        continuation.yield(screen)
+                    if let event = try Self.event(from: message) {
+                        continuation.yield(event)
                     }
                 }
             } catch {
@@ -92,15 +121,19 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
         }
     }
 
-    private static func screen(from message: TenderMessage) throws -> ViewerScreen? {
+    private static func event(from message: TenderMessage) throws -> ViewerEvent? {
         switch message {
         case let .hello(version, width, height, density):
             guard version == TenderMessage.protocolVersion else {
                 throw ViewerLinkError.unsupportedProtocolVersion(version)
             }
-            return ViewerScreen(widthPixels: Int(width), heightPixels: Int(height), densityDpi: Int(density))
+            return .screen(ViewerScreen(widthPixels: Int(width), heightPixels: Int(height), densityDpi: Int(density)))
         case let .screenChanged(width, height, density):
-            return ViewerScreen(widthPixels: Int(width), heightPixels: Int(height), densityDpi: Int(density))
+            return .screen(ViewerScreen(widthPixels: Int(width), heightPixels: Int(height), densityDpi: Int(density)))
+        case let .frameRendered(presentationTimeMicros):
+            return .frameRendered(presentationTime: TimeInterval(presentationTimeMicros) / 1_000_000)
+        case .keyframeRequest:
+            return .keyframeRequested
         case .streamStart, .videoFrame:
             return nil
         }

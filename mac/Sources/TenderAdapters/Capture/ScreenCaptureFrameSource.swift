@@ -10,11 +10,17 @@ public enum ScreenCaptureError: Error, Equatable {
 public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStreamOutput {
     private static let displayLookupAttempts = 20
     private static let displayLookupInterval: UInt64 = 250_000_000
+    private static let decoderFlushFrames = 3
+    private static let idleBeforeFlush: DispatchTimeInterval = .milliseconds(34)
+    private static let decoderFlushInterval: DispatchTimeInterval = .milliseconds(16)
 
     private let settings: H264EncoderSettings
     private let sampleQueue = DispatchQueue(label: "tender.capture.samples")
     private var stream: SCStream?
     private var encoder: VideoToolboxH264Encoder?
+    private var lastPixelBuffer: CVPixelBuffer?
+    private var keyframePending = false
+    private var frameGeneration = 0
 
     public init(settings: H264EncoderSettings = .interactive) {
         self.settings = settings
@@ -38,9 +44,53 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
             delegate: nil
         )
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
-        sampleQueue.sync { self.encoder = encoder }
+        sampleQueue.sync {
+            self.encoder = encoder
+            lastPixelBuffer = nil
+            keyframePending = false
+        }
         try await stream.startCapture()
         self.stream = stream
+    }
+
+    public func requestKeyframe() {
+        sampleQueue.async { [self] in
+            guard let encoder, let lastPixelBuffer else {
+                keyframePending = true
+                return
+            }
+            keyframePending = false
+            encode(lastPixelBuffer, with: encoder, at: Self.hostTime(), forceKeyframe: true)
+        }
+    }
+
+    private func encode(
+        _ pixelBuffer: CVPixelBuffer,
+        with encoder: VideoToolboxH264Encoder,
+        at time: CMTime,
+        forceKeyframe: Bool
+    ) {
+        lastPixelBuffer = pixelBuffer
+        frameGeneration += 1
+        encoder.encode(pixelBuffer, at: time, forceKeyframe: forceKeyframe)
+        scheduleDecoderFlush(after: Self.idleBeforeFlush, remaining: Self.decoderFlushFrames, generation: frameGeneration)
+    }
+
+    private func scheduleDecoderFlush(after delay: DispatchTimeInterval, remaining: Int, generation: Int) {
+        guard remaining > 0 else {
+            return
+        }
+        sampleQueue.asyncAfter(deadline: .now() + delay) { [self] in
+            guard generation == frameGeneration, let encoder, let lastPixelBuffer else {
+                return
+            }
+            encoder.encode(lastPixelBuffer, at: Self.hostTime(), forceKeyframe: false)
+            scheduleDecoderFlush(after: Self.decoderFlushInterval, remaining: remaining - 1, generation: generation)
+        }
+    }
+
+    private static func hostTime() -> CMTime {
+        CMClockGetTime(CMClockGetHostTimeClock())
     }
 
     public func stop() async {
@@ -49,6 +99,7 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
         sampleQueue.sync {
             encoder?.finish()
             encoder = nil
+            lastPixelBuffer = nil
         }
     }
 
@@ -58,7 +109,11 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
               let pixelBuffer = sampleBuffer.imageBuffer else {
             return
         }
-        encoder?.encode(pixelBuffer, at: sampleBuffer.presentationTimeStamp)
+        guard let encoder else {
+            return
+        }
+        encode(pixelBuffer, with: encoder, at: sampleBuffer.presentationTimeStamp, forceKeyframe: keyframePending)
+        keyframePending = false
     }
 
     private static func lookUp(_ display: DisplayID) async throws -> SCDisplay {
@@ -78,7 +133,7 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
         configuration.height = geometry.heightPixels
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(frameRate))
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        configuration.queueDepth = 3
+        configuration.queueDepth = 4
         configuration.showsCursor = true
         return configuration
     }

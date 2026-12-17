@@ -21,6 +21,27 @@ class MessageDecoderTest {
     }
 
     @Test
+    fun decodesPhoneToMacMessagesSplitAcrossChunks() {
+        val messages = listOf(
+            hello,
+            Message.FrameRendered(123_456_789),
+            Message.KeyframeRequest,
+            Message.ScreenChanged(2520, 1080, 374),
+            Message.KeyframeRequest,
+        )
+        val bytes = messages.map(MessageEncoder::encode).reduce(ByteArray::plus)
+        val decoder = MessageDecoder()
+        val decoded = bytes.toList().chunked(3).flatMap { decoder.feed(it.toByteArray()) }
+        assertEquals(messages, decoded)
+    }
+
+    @Test
+    fun rejectsKeyframeRequestWithPayload() {
+        val keyframeRequestWithPayload = byteArrayOf(Wire.TYPE_KEYFRAME_REQUEST.toByte(), 0, 0, 0, 1, 0)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(keyframeRequestWithPayload) }
+    }
+
+    @Test
     fun decodesSeveralMessagesFromOneChunk() {
         val bytes = MessageEncoder.encode(streamStart) + MessageEncoder.encode(frame)
         assertEquals(listOf(streamStart, frame), MessageDecoder().feed(bytes))

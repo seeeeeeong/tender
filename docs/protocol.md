@@ -39,6 +39,18 @@ Sent when the render area changes (fold, unfold, rotation). Same fields as HELLO
 | heightPixels | 4 bytes |
 | densityDpi | 4 bytes |
 
+### `0x03` FRAME_RENDERED (phone to Mac)
+
+Sent when the phone releases a decoded frame to its surface. The Mac compares the echoed timestamp with its own clock to measure latency (capture to render plus the return trip).
+
+| Field | Size |
+|---|---|
+| presentationTimeMicros | 8 bytes, the value from the VIDEO_FRAME |
+
+### `0x04` KEYFRAME_REQUEST (phone to Mac)
+
+Empty payload. Sent when the phone cannot continue decoding without a keyframe: the decoder was (re)started, a frame was dropped, or the surface came back. The Mac answers with a keyframe as soon as possible, re-encoding the last captured image if the screen is static. The phone sends at most one request per second.
+
 ### `0x10` STREAM_START (Mac to phone)
 
 Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder.
@@ -58,6 +70,12 @@ Sent before the first frame of a stream and again whenever the stream size chang
 
 Keyframes carry SPS and PPS in-band before the IDR slice. The first frame after STREAM_START is always a keyframe.
 
+`presentationTimeMicros` is the capture time on the Mac host clock. The phone treats it as opaque and only echoes it in FRAME_RENDERED.
+
+## Backpressure
+
+When the Mac's send queue backs up, it drops frames instead of queueing them, then sends a keyframe once the queue drains. The phone never sees a P-frame whose reference was dropped.
+
 ## Test vectors
 
 `protocol-vectors/*.hex` hold one message each as hex text (whitespace ignored). Both the Mac and Android test suites decode and re-encode them.
@@ -68,3 +86,5 @@ Keyframes carry SPS and PPS in-band before the IDR slice. The first frame after 
 | `screen_changed.hex` | SCREEN_CHANGED, 2520 x 1080, 374 dpi |
 | `stream_start.hex` | STREAM_START, 2184 x 1968 |
 | `video_frame.hex` | VIDEO_FRAME, keyframe, 1000000 us, data `00 00 00 01 65` |
+| `frame_rendered.hex` | FRAME_RENDERED, 1000000 us |
+| `keyframe_request.hex` | KEYFRAME_REQUEST |

@@ -10,15 +10,18 @@ import dev.seeeeeeong.tender.application.ViewerStateListener
 
 class ViewerComposition(context: Context, stateListener: ViewerStateListener) {
     val decoder = MediaCodecFrameDecoder()
+    private val clock = ElapsedRealtimeClock()
     val session = ViewerSession(
         link = TcpMacLink(port = PORT, wifiLock = wifiLock(context)),
         decoder = decoder,
+        clock = clock,
         stateListener = stateListener,
     )
 
     fun shutdown() {
         session.stop()
         decoder.shutdown()
+        clock.shutdown()
     }
 
     private fun wifiLock(context: Context): LowLatencyWifiLock? =

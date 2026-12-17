@@ -8,6 +8,8 @@ object Wire {
 
     const val TYPE_HELLO: Int = 0x01
     const val TYPE_SCREEN_CHANGED: Int = 0x02
+    const val TYPE_FRAME_RENDERED: Int = 0x03
+    const val TYPE_KEYFRAME_REQUEST: Int = 0x04
     const val TYPE_STREAM_START: Int = 0x10
     const val TYPE_VIDEO_FRAME: Int = 0x11
 }

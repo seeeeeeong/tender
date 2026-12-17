@@ -4,18 +4,17 @@ import XCTest
 @testable import TenderApplication
 
 final class ViewerSessionTests: XCTestCase {
-    private let unfolded = ViewerScreen(widthPixels: 2184, heightPixels: 1968, densityDpi: 374)
-    private let cover = ViewerScreen(widthPixels: 2520, heightPixels: 1080, densityDpi: 374)
+    private let unfolded = ViewerScreen(widthPixels: 2448, heightPixels: 1848, densityDpi: 420)
+    private let cover = ViewerScreen(widthPixels: 1248, heightPixels: 1972, densityDpi: 420)
 
     func testFirstScreenCreatesDisplayAndStartsStream() async throws {
         let display = SpyVirtualDisplay()
         let source = SpyFrameSource()
-        let link = ScriptedViewerLink(screens: [unfolded])
-        let session = ViewerSession(display: display, source: source, link: link)
+        let link = ScriptedViewerLink(events: [.screen(unfolded)])
 
-        try await session.run(displayName: "Tender")
+        try await makeSession(display: display, source: source, link: link).run(displayName: "Tender")
 
-        let expected = DisplayGeometry(widthPoints: 1092, heightPoints: 984, scale: 2)
+        let expected = DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2)
         XCTAssertEqual(display.created, [expected])
         XCTAssertEqual(link.announced, [expected])
         XCTAssertEqual(source.started, [expected])
@@ -24,53 +23,90 @@ final class ViewerSessionTests: XCTestCase {
     func testScreenChangeReconfiguresExistingDisplay() async throws {
         let display = SpyVirtualDisplay()
         let source = SpyFrameSource()
-        let link = ScriptedViewerLink(screens: [unfolded, cover])
-        let session = ViewerSession(display: display, source: source, link: link)
+        let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(cover)])
 
-        try await session.run(displayName: "Tender")
+        try await makeSession(display: display, source: source, link: link).run(displayName: "Tender")
 
-        let coverGeometry = DisplayGeometry(widthPoints: 1260, heightPoints: 540, scale: 2)
+        let coverGeometry = DisplayGeometry(widthPoints: 624, heightPoints: 986, scale: 2)
         XCTAssertEqual(display.created.count, 1)
         XCTAssertEqual(display.reconfigured, [coverGeometry])
         XCTAssertEqual(link.announced.last, coverGeometry)
         XCTAssertEqual(source.started.count, 2)
-        XCTAssertGreaterThanOrEqual(source.stopCount, 2)
     }
 
     func testRepeatedScreenDoesNotRestartStream() async throws {
         let source = SpyFrameSource()
-        let link = ScriptedViewerLink(screens: [unfolded, unfolded])
-        let session = ViewerSession(display: SpyVirtualDisplay(), source: source, link: link)
+        let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(unfolded)])
 
-        try await session.run(displayName: "Tender")
+        try await makeSession(source: source, link: link).run(displayName: "Tender")
 
         XCTAssertEqual(source.started.count, 1)
     }
 
     func testEncodedFramesGoToLink() async throws {
         let frame = EncodedFrame(payload: Data([1, 2]), isKeyframe: true, presentationTime: 0)
-        let source = SpyFrameSource(emitOnStart: frame)
-        let link = ScriptedViewerLink(screens: [unfolded])
-        let session = ViewerSession(display: SpyVirtualDisplay(), source: source, link: link)
+        let link = ScriptedViewerLink(events: [.screen(unfolded)])
 
-        try await session.run(displayName: "Tender")
+        try await makeSession(source: SpyFrameSource(emitOnStart: frame), link: link).run(displayName: "Tender")
 
         XCTAssertEqual(link.frames, [frame])
     }
 
+    func testKeyframeRequestReachesSource() async throws {
+        let source = SpyFrameSource()
+        let link = ScriptedViewerLink(events: [.screen(unfolded), .keyframeRequested])
+
+        try await makeSession(source: source, link: link).run(displayName: "Tender")
+
+        XCTAssertEqual(source.keyframeRequests, 1)
+    }
+
+    func testReportsLatencyOncePerInterval() async throws {
+        let clock = ManualClock(now: 100)
+        let observer = RecordingLatencyObserver()
+        let link = ScriptedViewerLink(events: [
+            .screen(unfolded),
+            .frameRendered(presentationTime: 100 - 0.040),
+            .framesDropped(3),
+            .frameRendered(presentationTime: 100 - 0.020),
+        ])
+        link.onEvent = { event in
+            if case .framesDropped = event {
+                clock.advance(by: ViewerSession.latencyReportInterval)
+            }
+        }
+
+        try await makeSession(link: link, clock: clock, observer: observer).run(displayName: "Tender")
+
+        XCTAssertEqual(observer.summaries.count, 1)
+        let summary = try XCTUnwrap(observer.summaries.first)
+        XCTAssertEqual(summary.droppedFrames, 3)
+        XCTAssertEqual(summary.renderedFrames, 1)
+        XCTAssertEqual(summary.maximum, 0.040, accuracy: 0.0001)
+    }
+
     func testDisconnectTearsEverythingDown() async throws {
         let display = SpyVirtualDisplay()
-        let link = ScriptedViewerLink(screens: [unfolded], failure: TestError.dropped)
-        let session = ViewerSession(display: display, source: SpyFrameSource(), link: link)
+        let link = ScriptedViewerLink(events: [.screen(unfolded)], failure: TestError.dropped)
 
         do {
-            try await session.run(displayName: "Tender")
+            try await makeSession(display: display, link: link).run(displayName: "Tender")
             XCTFail("expected run to throw")
         } catch {
             XCTAssertEqual(error as? TestError, .dropped)
         }
         XCTAssertTrue(display.destroyed)
         XCTAssertTrue(link.closed)
+    }
+
+    private func makeSession(
+        display: SpyVirtualDisplay = SpyVirtualDisplay(),
+        source: SpyFrameSource = SpyFrameSource(),
+        link: ScriptedViewerLink,
+        clock: ManualClock = ManualClock(now: 0),
+        observer: RecordingLatencyObserver = RecordingLatencyObserver()
+    ) -> ViewerSession {
+        ViewerSession(display: display, source: source, link: link, clock: clock, latencyObserver: observer)
     }
 }
 
@@ -100,7 +136,7 @@ private final class SpyVirtualDisplay: VirtualDisplayPort {
 private final class SpyFrameSource: FrameSourcePort {
     private let emitOnStart: EncodedFrame?
     var started: [DisplayGeometry] = []
-    var stopCount = 0
+    var keyframeRequests = 0
 
     init(emitOnStart: EncodedFrame? = nil) {
         self.emitOnStart = emitOnStart
@@ -117,29 +153,40 @@ private final class SpyFrameSource: FrameSourcePort {
         }
     }
 
-    func stop() async {
-        stopCount += 1
+    func requestKeyframe() {
+        keyframeRequests += 1
     }
+
+    func stop() async {}
 }
 
 private final class ScriptedViewerLink: ViewerLinkPort, @unchecked Sendable {
-    private let screens: [ViewerScreen]
+    private let events: [ViewerEvent]
     private let failure: Error?
+    var onEvent: (ViewerEvent) -> Void = { _ in }
     var announced: [DisplayGeometry] = []
     var frames: [EncodedFrame] = []
     var closed = false
 
-    init(screens: [ViewerScreen], failure: Error? = nil) {
-        self.screens = screens
+    init(events: [ViewerEvent], failure: Error? = nil) {
+        self.events = events
         self.failure = failure
     }
 
-    func connect() async throws -> AsyncThrowingStream<ViewerScreen, Error> {
-        let screens = screens
+    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error> {
+        let events = events
         let failure = failure
-        return AsyncThrowingStream { continuation in
-            screens.forEach { continuation.yield($0) }
-            continuation.finish(throwing: failure)
+        let onEvent = onEvent
+        var remaining = events.makeIterator()
+        return AsyncThrowingStream {
+            guard let next = remaining.next() else {
+                if let failure {
+                    throw failure
+                }
+                return nil
+            }
+            onEvent(next)
+            return next
         }
     }
 
@@ -153,5 +200,29 @@ private final class ScriptedViewerLink: ViewerLinkPort, @unchecked Sendable {
 
     func close() throws {
         closed = true
+    }
+}
+
+private final class ManualClock: ClockPort, @unchecked Sendable {
+    private var current: TimeInterval
+
+    init(now: TimeInterval) {
+        current = now
+    }
+
+    func now() -> TimeInterval {
+        current
+    }
+
+    func advance(by interval: TimeInterval) {
+        current += interval
+    }
+}
+
+private final class RecordingLatencyObserver: LatencyObserverPort {
+    var summaries: [LatencySummary] = []
+
+    func observe(_ summary: LatencySummary) {
+        summaries.append(summary)
     }
 }

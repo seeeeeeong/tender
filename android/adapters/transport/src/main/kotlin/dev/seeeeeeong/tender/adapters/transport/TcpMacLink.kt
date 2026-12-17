@@ -1,6 +1,7 @@
 package dev.seeeeeeong.tender.adapters.transport
 
 import android.util.Log
+import dev.seeeeeeong.tender.adapters.transport.OutboundQueue.Priority
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
 import dev.seeeeeeong.tender.domain.ScreenSize
@@ -10,8 +11,6 @@ import dev.seeeeeeong.tender.protocol.Wire
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 class TcpMacLink(
     private val port: Int = Wire.PORT,
@@ -20,7 +19,6 @@ class TcpMacLink(
     private val stateLock = Any()
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
-    private var writer: ExecutorService? = null
     private var connection: MacConnection? = null
 
     @Volatile
@@ -30,37 +28,37 @@ class TcpMacLink(
         synchronized(stateLock) {
             check(!open) { "Link is already open" }
             open = true
-            writer = Executors.newSingleThreadExecutor { task -> Thread(task, "tender-link-writer") }
             acceptThread = Thread({ acceptLoop(events) }, "tender-link-accept").apply { start() }
         }
     }
 
     override fun close() {
-        val (server, accept, current, pendingWriter) = synchronized(stateLock) {
+        val (server, accept, current) = synchronized(stateLock) {
             open = false
-            Closing(serverSocket, acceptThread, connection, writer).also {
+            Closing(serverSocket, acceptThread, connection).also {
                 serverSocket = null
                 acceptThread = null
                 connection = null
-                writer = null
             }
         }
         quietly { server?.close() }
         accept?.interrupt()
         accept?.join(JOIN_TIMEOUT_MILLIS)
         current?.closeAndJoin()
-        pendingWriter?.shutdownNow()
     }
 
-    override fun sendHello(screen: ScreenSize) = send(screen.toHello())
+    override fun sendHello(screen: ScreenSize) = send(screen.toHello(), Priority.ESSENTIAL)
 
-    override fun sendScreenChanged(screen: ScreenSize) = send(screen.toScreenChanged())
+    override fun sendScreenChanged(screen: ScreenSize) = send(screen.toScreenChanged(), Priority.ESSENTIAL)
 
-    private fun send(message: Message) {
-        val (target, executor) = synchronized(stateLock) { connection to writer }
-        if (target == null || executor == null) return
-        val bytes = MessageEncoder.encode(message)
-        quietly { executor.execute { target.write(bytes) } }
+    override fun sendFrameRendered(presentationTimeMicros: Long) =
+        send(Message.FrameRendered(presentationTimeMicros), Priority.DROPPABLE)
+
+    override fun sendKeyframeRequest() = send(Message.KeyframeRequest, Priority.ESSENTIAL)
+
+    private fun send(message: Message, priority: Priority) {
+        val target = synchronized(stateLock) { connection } ?: return
+        target.enqueue(MessageEncoder.encode(message), priority)
     }
 
     private fun acceptLoop(events: MacLinkEvents) {
@@ -120,7 +118,6 @@ class TcpMacLink(
         val server: ServerSocket?,
         val accept: Thread?,
         val connection: MacConnection?,
-        val writer: ExecutorService?,
     )
 
     private companion object {

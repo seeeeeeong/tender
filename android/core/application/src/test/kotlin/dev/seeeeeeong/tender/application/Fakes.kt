@@ -1,9 +1,12 @@
 package dev.seeeeeeong.tender.application
 
+import dev.seeeeeeong.tender.domain.ClockPort
 import dev.seeeeeeong.tender.domain.EncodedFrame
+import dev.seeeeeeong.tender.domain.FrameDecoderEvents
 import dev.seeeeeeong.tender.domain.FrameDecoderPort
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
+import dev.seeeeeeong.tender.domain.ScheduledTask
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
 
@@ -11,6 +14,8 @@ class FakeMacLink : MacLinkPort {
     sealed interface Sent {
         data class Hello(val screen: ScreenSize) : Sent
         data class ScreenChanged(val screen: ScreenSize) : Sent
+        data class FrameRendered(val presentationTimeMicros: Long) : Sent
+        data object KeyframeRequest : Sent
     }
 
     var events: MacLinkEvents? = null
@@ -32,6 +37,14 @@ class FakeMacLink : MacLinkPort {
     override fun sendScreenChanged(screen: ScreenSize) {
         sent += Sent.ScreenChanged(screen)
     }
+
+    override fun sendFrameRendered(presentationTimeMicros: Long) {
+        sent += Sent.FrameRendered(presentationTimeMicros)
+    }
+
+    override fun sendKeyframeRequest() {
+        sent += Sent.KeyframeRequest
+    }
 }
 
 class FakeFrameDecoder : FrameDecoderPort {
@@ -41,7 +54,12 @@ class FakeFrameDecoder : FrameDecoderPort {
         data object Release : Call
     }
 
+    var events: FrameDecoderEvents? = null
     val calls = mutableListOf<Call>()
+
+    override fun bind(events: FrameDecoderEvents) {
+        this.events = events
+    }
 
     override fun configure(format: StreamFormat) {
         calls += Call.Configure(format)
@@ -53,6 +71,35 @@ class FakeFrameDecoder : FrameDecoderPort {
 
     override fun release() {
         calls += Call.Release
+    }
+}
+
+class FakeClock : ClockPort {
+    private class Pending(val dueAtMillis: Long, val action: () -> Unit, var cancelled: Boolean = false)
+
+    private val pending = mutableListOf<Pending>()
+    private var now = 0L
+
+    val scheduledCount: Int get() = pending.count { !it.cancelled }
+
+    override fun nowMillis(): Long = now
+
+    override fun schedule(delayMillis: Long, action: () -> Unit): ScheduledTask {
+        val task = Pending(now + delayMillis, action)
+        pending += task
+        return ScheduledTask { task.cancelled = true }
+    }
+
+    fun advanceBy(millis: Long) {
+        val target = now + millis
+        while (true) {
+            val next = pending.filter { !it.cancelled && it.dueAtMillis <= target }.minByOrNull { it.dueAtMillis } ?: break
+            pending -= next
+            now = next.dueAtMillis
+            next.action()
+        }
+        pending.removeAll { it.cancelled }
+        now = target
     }
 }
 

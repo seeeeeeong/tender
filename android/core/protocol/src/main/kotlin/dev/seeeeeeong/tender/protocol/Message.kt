@@ -14,6 +14,12 @@ sealed interface Message {
         val densityDpi: Int,
     ) : Message
 
+    data class FrameRendered(
+        val presentationTimeMicros: Long,
+    ) : Message
+
+    data object KeyframeRequest : Message
+
     data class StreamStart(
         val widthPixels: Int,
         val heightPixels: Int,

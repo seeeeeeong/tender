@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import dev.seeeeeeong.tender.domain.EncodedFrame
+import dev.seeeeeeong.tender.domain.FrameDecoderEvents
 import dev.seeeeeeong.tender.domain.FrameDecoderPort
 import dev.seeeeeeong.tender.domain.StreamFormat
 import java.util.concurrent.CountDownLatch
@@ -23,6 +24,9 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
     private val freeInputBuffers = ArrayDeque<Int>()
     private val pendingFrames = ArrayDeque<EncodedFrame>()
     private var awaitingKeyframe = true
+
+    @Volatile
+    private var events: FrameDecoderEvents? = null
 
     fun attachSurface(surface: Surface) {
         handler.post {
@@ -45,6 +49,10 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
             surface = null
         }
         thread.quitSafely()
+    }
+
+    override fun bind(events: FrameDecoderEvents) {
+        this.events = events
     }
 
     override fun configure(format: StreamFormat) {
@@ -71,11 +79,12 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
             pendingFrames.clear()
             awaitingKeyframe = false
         }
-        if (awaitingKeyframe) return
+        if (awaitingKeyframe) {
+            events?.onKeyframeNeeded()
+            return
+        }
         if (pendingFrames.size >= MAX_PENDING_FRAMES) {
-            pendingFrames.clear()
-            awaitingKeyframe = true
-            Log.w(TAG, "Decoder is falling behind; dropping frames until the next keyframe")
+            dropUntilKeyframe("Decoder is falling behind")
             return
         }
         pendingFrames.addLast(frame)
@@ -87,11 +96,13 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
         while (freeInputBuffers.isNotEmpty() && pendingFrames.isNotEmpty()) {
             val index = freeInputBuffers.first()
             val frame = pendingFrames.removeFirst()
-            val buffer = activeCodec.getInputBuffer(index) ?: continue
+            val buffer = activeCodec.getInputBuffer(index)
+            if (buffer == null) {
+                dropUntilKeyframe("Input buffer $index is unavailable")
+                return
+            }
             if (frame.annexB.size > buffer.capacity()) {
-                awaitingKeyframe = true
-                pendingFrames.clear()
-                Log.w(TAG, "Frame of ${frame.annexB.size} bytes exceeds input buffer of ${buffer.capacity()} bytes")
+                dropUntilKeyframe("Frame of ${frame.annexB.size} bytes exceeds input buffer of ${buffer.capacity()} bytes")
                 return
             }
             freeInputBuffers.removeFirst()
@@ -100,6 +111,13 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
             val flags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             activeCodec.queueInputBuffer(index, 0, frame.annexB.size, frame.presentationTimeMicros, flags)
         }
+    }
+
+    private fun dropUntilKeyframe(reason: String) {
+        pendingFrames.clear()
+        awaitingKeyframe = true
+        Log.w(TAG, "$reason; dropping frames until the next keyframe")
+        events?.onKeyframeNeeded()
     }
 
     private fun restartCodec() {
@@ -125,6 +143,7 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
         }
         codec = newCodec
         awaitingKeyframe = true
+        events?.onKeyframeNeeded()
         Log.i(TAG, "Decoder ${newCodec.name} started for $streamFormat, lowLatency=${choice?.supportsLowLatency == true}")
     }
 
@@ -174,6 +193,9 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
         override fun onOutputBufferAvailable(source: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (source !== codec) return
             source.releaseOutputBuffer(index, true)
+            if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                events?.onFrameRendered(info.presentationTimeUs)
+            }
         }
 
         override fun onError(source: MediaCodec, error: MediaCodec.CodecException) {
@@ -187,7 +209,7 @@ class MediaCodecFrameDecoder : FrameDecoderPort {
 
     private companion object {
         const val TAG = "TenderDecoder"
-        const val MAX_PENDING_FRAMES = 30
+        const val MAX_PENDING_FRAMES = 4
         const val MIN_INPUT_BUFFER_SIZE = 1024 * 1024
         const val REALTIME_PRIORITY = 0
         const val BLOCKING_TIMEOUT_MILLIS = 2000L

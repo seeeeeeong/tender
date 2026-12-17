@@ -16,6 +16,11 @@ public enum MessageEncoder {
             payload.write(widthPixels)
             payload.write(heightPixels)
             payload.write(densityDpi)
+        case let .frameRendered(presentationTimeMicros):
+            type = .frameRendered
+            payload.write(presentationTimeMicros)
+        case .keyframeRequest:
+            type = .keyframeRequest
         case let .streamStart(widthPixels, heightPixels):
             type = .streamStart
             payload.write(widthPixels)

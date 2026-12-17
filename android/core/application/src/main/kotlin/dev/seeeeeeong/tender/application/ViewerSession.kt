@@ -1,6 +1,8 @@
 package dev.seeeeeeong.tender.application
 
+import dev.seeeeeeong.tender.domain.ClockPort
 import dev.seeeeeeong.tender.domain.EncodedFrame
+import dev.seeeeeeong.tender.domain.FrameDecoderEvents
 import dev.seeeeeeong.tender.domain.FrameDecoderPort
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
@@ -10,25 +12,28 @@ import dev.seeeeeeong.tender.domain.StreamFormat
 class ViewerSession(
     private val link: MacLinkPort,
     private val decoder: FrameDecoderPort,
+    clock: ClockPort,
     private val stateListener: ViewerStateListener,
-) : MacLinkEvents {
+) {
     private val lock = Any()
     private var screen: ScreenSize? = null
     private var reportedScreen: ScreenSize? = null
     private var connected = false
     private var streamFormat: StreamFormat? = null
+    private val keyframeRequests = KeyframeRequestThrottle(clock, lock, KEYFRAME_REQUEST_INTERVAL_MILLIS) {
+        if (connected && streamFormat != null) link.sendKeyframeRequest()
+    }
 
     fun start() {
         stateListener.onViewerStateChanged(ViewerState.Listening)
-        link.open(this)
+        decoder.bind(decoderEvents)
+        link.open(linkEvents)
     }
 
     fun stop() {
         link.close()
         synchronized(lock) {
-            connected = false
-            reportedScreen = null
-            releaseStream()
+            endConnection()
         }
     }
 
@@ -39,37 +44,50 @@ class ViewerSession(
         }
     }
 
-    override fun onConnected() {
-        synchronized(lock) {
-            connected = true
-            reportedScreen = null
-            releaseStream()
-            stateListener.onViewerStateChanged(ViewerState.Connected)
-            screen?.let(::reportScreen)
+    private val linkEvents = object : MacLinkEvents {
+        override fun onConnected() {
+            synchronized(lock) {
+                endConnection()
+                connected = true
+                stateListener.onViewerStateChanged(ViewerState.Connected)
+                screen?.let(::reportScreen)
+            }
+        }
+
+        override fun onStreamStart(format: StreamFormat) {
+            synchronized(lock) {
+                if (!connected) return
+                streamFormat = format
+                decoder.configure(format)
+                stateListener.onViewerStateChanged(ViewerState.Streaming(format))
+            }
+        }
+
+        override fun onFrame(frame: EncodedFrame) {
+            synchronized(lock) {
+                if (streamFormat != null) decoder.decode(frame)
+            }
+        }
+
+        override fun onDisconnected() {
+            synchronized(lock) {
+                endConnection()
+                stateListener.onViewerStateChanged(ViewerState.Listening)
+            }
         }
     }
 
-    override fun onStreamStart(format: StreamFormat) {
-        synchronized(lock) {
-            if (!connected) return
-            decoder.configure(format)
-            streamFormat = format
-            stateListener.onViewerStateChanged(ViewerState.Streaming(format))
+    private val decoderEvents = object : FrameDecoderEvents {
+        override fun onFrameRendered(presentationTimeMicros: Long) {
+            synchronized(lock) {
+                if (connected && streamFormat != null) link.sendFrameRendered(presentationTimeMicros)
+            }
         }
-    }
 
-    override fun onFrame(frame: EncodedFrame) {
-        synchronized(lock) {
-            if (streamFormat != null) decoder.decode(frame)
-        }
-    }
-
-    override fun onDisconnected() {
-        synchronized(lock) {
-            connected = false
-            reportedScreen = null
-            releaseStream()
-            stateListener.onViewerStateChanged(ViewerState.Listening)
+        override fun onKeyframeNeeded() {
+            synchronized(lock) {
+                if (connected && streamFormat != null) keyframeRequests.request()
+            }
         }
     }
 
@@ -82,8 +100,15 @@ class ViewerSession(
         reportedScreen = current
     }
 
-    private fun releaseStream() {
+    private fun endConnection() {
+        connected = false
+        reportedScreen = null
+        keyframeRequests.reset()
         decoder.release()
         streamFormat = null
+    }
+
+    private companion object {
+        const val KEYFRAME_REQUEST_INTERVAL_MILLIS = 1000L
     }
 }

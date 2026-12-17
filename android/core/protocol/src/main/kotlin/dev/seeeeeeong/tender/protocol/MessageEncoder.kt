@@ -15,6 +15,10 @@ object MessageEncoder {
             putInt(message.heightPixels)
             putInt(message.densityDpi)
         }
+        is Message.FrameRendered -> frame(Wire.TYPE_FRAME_RENDERED, 8) {
+            putLong(message.presentationTimeMicros)
+        }
+        Message.KeyframeRequest -> frame(Wire.TYPE_KEYFRAME_REQUEST, 0) {}
         is Message.StreamStart -> frame(Wire.TYPE_STREAM_START, 8) {
             putInt(message.widthPixels)
             putInt(message.heightPixels)

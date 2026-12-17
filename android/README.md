@@ -7,11 +7,11 @@ Receiver app that turns a Galaxy phone into an extended display for the Mac. It 
 | Module | Kind | Role |
 |---|---|---|
 | `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, ports |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, decoder, link and clock ports |
 | `core:application` | Kotlin JVM | `ViewerSession` use case |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
 | `adapters:transport` | Android library | TCP server on port 7420, low latency Wi-Fi lock |
-| `app` | Android app | `ViewerActivity` and the composition root |
+| `app` | Android app | `ViewerActivity`, `ElapsedRealtimeClock`, and the composition root |
 
 Dependencies point inward: `app` to adapters and application, adapters to domain (transport also to protocol), application to domain.
 
@@ -46,8 +46,10 @@ and connect the Mac to `127.0.0.1:7420`.
 - One Mac connection at a time. A new connection replaces the current one.
 - On connect the phone sends `HELLO` with the SurfaceView size in pixels and the display density.
 - Fold, unfold, and rotation do not recreate the Activity. Surface size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`.
-- `STREAM_START` (re)creates the decoder. Frames are dropped until the next keyframe after a (re)start, and when more than 30 frames queue up.
-- If the surface is destroyed (app sent to background) the decoder is released; decoding resumes at the next keyframe from the Mac.
+- `STREAM_START` (re)creates the decoder. After a (re)start the decoder drops frames until a keyframe arrives.
+- Every frame released to the surface is echoed to the Mac as `FRAME_RENDERED` with its `presentationTimeMicros`, so the Mac can measure latency.
+- The phone sends `KEYFRAME_REQUEST` when the decoder starts or restarts (including when the surface comes back), when a non-key frame arrives while it waits for a keyframe, and when it drops frames (more than 4 queued, or a frame larger than the input buffer). Requests are throttled to one per second; a request inside the window is deferred to the end of the window, not lost.
+- Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED` and `KEYFRAME_REQUEST` are never dropped.
 
 ## Logs
 

@@ -29,6 +29,8 @@ struct StreamOptions {
     var host = "127.0.0.1"
     var port: UInt16 = 7420
     var seconds: TimeInterval?
+    var showsMotion = false
+    var traces = false
 
     init(arguments: [String]) {
         var remaining = arguments.makeIterator()
@@ -40,6 +42,10 @@ struct StreamOptions {
                 port = remaining.next().flatMap(UInt16.init) ?? port
             case "--seconds":
                 seconds = remaining.next().flatMap(TimeInterval.init)
+            case "--motion":
+                showsMotion = true
+            case "--trace":
+                traces = true
             default:
                 continue
             }
@@ -49,13 +55,19 @@ struct StreamOptions {
 
 func stream(_ options: StreamOptions) async -> Int32 {
     do {
+        let link = try TCPViewerLink(host: options.host, port: options.port)
         let session = ViewerSession(
             display: CGVirtualDisplayAdapter(),
             source: ScreenCaptureFrameSource(),
-            link: try TCPViewerLink(host: options.host, port: options.port)
+            link: options.traces ? TracingViewerLink(wrapping: link) : link,
+            clock: HostClock(),
+            latencyObserver: PrintingLatencyObserver()
         )
         print("connecting to \(options.host):\(options.port)")
         let run = Task { try await session.run(displayName: "Tender") }
+        if options.showsMotion {
+            Task { @MainActor in await MotionTestWindow.showWhenDisplayAppears(named: "Tender") }
+        }
         let interrupt = InterruptHandler { run.cancel() }
         if let seconds = options.seconds {
             Task {
@@ -117,6 +129,6 @@ case "stream":
     NSApplication.shared.run()
 default:
     print("usage: tender-cli record [--seconds N] [--output path.h264]")
-    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N]")
+    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N] [--motion] [--trace]")
     exit(2)
 }

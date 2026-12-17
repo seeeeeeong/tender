@@ -8,6 +8,7 @@ import dev.seeeeeeong.tender.domain.StreamFormat
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ViewerSessionTest {
@@ -19,6 +20,7 @@ class ViewerSessionTest {
 
     private lateinit var link: FakeMacLink
     private lateinit var decoder: FakeFrameDecoder
+    private lateinit var clock: FakeClock
     private lateinit var states: RecordingStateListener
     private lateinit var session: ViewerSession
 
@@ -26,16 +28,26 @@ class ViewerSessionTest {
     fun setUp() {
         link = FakeMacLink()
         decoder = FakeFrameDecoder()
+        clock = FakeClock()
         states = RecordingStateListener()
-        session = ViewerSession(link, decoder, states)
+        session = ViewerSession(link, decoder, clock, states)
         session.start()
     }
 
     private val events get() = requireNotNull(link.events)
+    private val decoderEvents get() = requireNotNull(decoder.events)
+
+    private fun startStreaming() {
+        session.updateScreen(unfolded)
+        events.onConnected()
+        events.onStreamStart(format)
+        link.sent.clear()
+    }
 
     @Test
-    fun startOpensLinkAndListens() {
-        assertEquals(session, link.events)
+    fun startOpensLinkBindsDecoderAndListens() {
+        assertNotNull(link.events)
+        assertNotNull(decoder.events)
         assertEquals(listOf<ViewerState>(ViewerState.Listening), states.states)
     }
 
@@ -155,5 +167,84 @@ class ViewerSessionTest {
         session.stop()
         assertTrue(link.closed)
         assertEquals(Call.Release, decoder.calls.last())
+    }
+
+    @Test
+    fun forwardsRenderedFramesAsFrameRendered() {
+        startStreaming()
+        decoderEvents.onFrameRendered(1_000_000)
+        decoderEvents.onFrameRendered(1_016_666)
+        assertEquals(listOf<Sent>(Sent.FrameRendered(1_000_000), Sent.FrameRendered(1_016_666)), link.sent)
+    }
+
+    @Test
+    fun ignoresRenderedFramesWhenNotStreaming() {
+        decoderEvents.onFrameRendered(1)
+        events.onConnected()
+        decoderEvents.onFrameRendered(2)
+        assertTrue(link.sent.none { it is Sent.FrameRendered })
+    }
+
+    @Test
+    fun sendsKeyframeRequestWhenDecoderNeedsKeyframe() {
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        assertEquals(listOf<Sent>(Sent.KeyframeRequest), link.sent)
+    }
+
+    @Test
+    fun throttlesKeyframeRequestsToOnePerSecond() {
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        clock.advanceBy(300)
+        decoderEvents.onKeyframeNeeded()
+        decoderEvents.onKeyframeNeeded()
+        assertEquals(1, link.sent.count { it == Sent.KeyframeRequest })
+        assertEquals(1, clock.scheduledCount)
+
+        clock.advanceBy(699)
+        assertEquals(1, link.sent.count { it == Sent.KeyframeRequest })
+        clock.advanceBy(1)
+        assertEquals(2, link.sent.count { it == Sent.KeyframeRequest })
+        assertEquals(0, clock.scheduledCount)
+    }
+
+    @Test
+    fun sendsImmediatelyOnceIntervalHasPassed() {
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        clock.advanceBy(1000)
+        decoderEvents.onKeyframeNeeded()
+        assertEquals(listOf<Sent>(Sent.KeyframeRequest, Sent.KeyframeRequest), link.sent)
+        assertEquals(0, clock.scheduledCount)
+    }
+
+    @Test
+    fun ignoresKeyframeNeededWhenNotStreaming() {
+        decoderEvents.onKeyframeNeeded()
+        events.onConnected()
+        decoderEvents.onKeyframeNeeded()
+        assertTrue(link.sent.none { it == Sent.KeyframeRequest })
+    }
+
+    @Test
+    fun dropsDeferredKeyframeRequestOnDisconnect() {
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        decoderEvents.onKeyframeNeeded()
+        events.onDisconnected()
+        assertEquals(0, clock.scheduledCount)
+        clock.advanceBy(2000)
+        assertEquals(listOf<Sent>(Sent.KeyframeRequest), link.sent)
+    }
+
+    @Test
+    fun newConnectionMayRequestKeyframeImmediately() {
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        events.onDisconnected()
+        startStreaming()
+        decoderEvents.onKeyframeNeeded()
+        assertEquals(listOf<Sent>(Sent.KeyframeRequest), link.sent)
     }
 }

@@ -110,6 +110,8 @@ private final class FakeFrameSource: FrameSourcePort {
         self.deliver = deliver
     }
 
+    func requestKeyframe() {}
+
     func stop() async {
         stopped = true
     }

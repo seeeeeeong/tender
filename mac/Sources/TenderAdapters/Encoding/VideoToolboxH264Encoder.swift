@@ -41,13 +41,14 @@ final class VideoToolboxH264Encoder {
         VTCompressionSessionPrepareToEncodeFrames(session)
     }
 
-    func encode(_ pixelBuffer: CVPixelBuffer, at time: CMTime) {
+    func encode(_ pixelBuffer: CVPixelBuffer, at time: CMTime, forceKeyframe: Bool) {
+        let properties = forceKeyframe ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue] as CFDictionary : nil
         VTCompressionSessionEncodeFrame(
             session,
             imageBuffer: pixelBuffer,
             presentationTimeStamp: time,
             duration: .invalid,
-            frameProperties: nil,
+            frameProperties: properties,
             infoFlagsOut: nil
         ) { [deliver] status, _, sampleBuffer in
             guard status == noErr, let sampleBuffer, let frame = Self.encodedFrame(from: sampleBuffer) else {

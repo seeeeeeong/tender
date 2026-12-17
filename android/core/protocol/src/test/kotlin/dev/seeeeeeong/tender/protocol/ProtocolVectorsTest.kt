@@ -14,6 +14,8 @@ class ProtocolVectorsTest {
     private val expected: Map<String, Message> = mapOf(
         "hello.hex" to Message.Hello(protocolVersion = 1, widthPixels = 2184, heightPixels = 1968, densityDpi = 374),
         "screen_changed.hex" to Message.ScreenChanged(widthPixels = 2520, heightPixels = 1080, densityDpi = 374),
+        "frame_rendered.hex" to Message.FrameRendered(presentationTimeMicros = 1_000_000),
+        "keyframe_request.hex" to Message.KeyframeRequest,
         "stream_start.hex" to Message.StreamStart(widthPixels = 2184, heightPixels = 1968),
         "video_frame.hex" to Message.VideoFrame.of(
             isKeyframe = true,

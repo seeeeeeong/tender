@@ -58,6 +58,10 @@ public struct MessageDecoder {
                 heightPixels: reader.readUInt32(),
                 densityDpi: reader.readUInt32()
             )
+        case .frameRendered:
+            return .frameRendered(presentationTimeMicros: reader.readUInt64())
+        case .keyframeRequest:
+            return .keyframeRequest
         case .streamStart:
             return .streamStart(widthPixels: reader.readUInt32(), heightPixels: reader.readUInt32())
         case .videoFrame:
@@ -73,6 +77,8 @@ public struct MessageDecoder {
         switch type {
         case .hello: 13
         case .screenChanged: 12
+        case .frameRendered: 8
+        case .keyframeRequest: 0
         case .streamStart: 8
         case .videoFrame: 9
         }

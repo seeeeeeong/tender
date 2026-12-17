@@ -43,6 +43,12 @@ class MessageDecoder {
         Wire.TYPE_SCREEN_CHANGED -> payload.requireLength(type, 12) {
             Message.ScreenChanged(widthPixels = int, heightPixels = int, densityDpi = int)
         }
+        Wire.TYPE_FRAME_RENDERED -> payload.requireLength(type, 8) {
+            Message.FrameRendered(presentationTimeMicros = long)
+        }
+        Wire.TYPE_KEYFRAME_REQUEST -> payload.requireLength(type, 0) {
+            Message.KeyframeRequest
+        }
         Wire.TYPE_STREAM_START -> payload.requireLength(type, 8) {
             Message.StreamStart(widthPixels = int, heightPixels = int)
         }

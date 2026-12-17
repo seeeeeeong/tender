@@ -12,6 +12,8 @@ final class ProtocolVectorTests: XCTestCase {
         "hello": .hello(protocolVersion: 1, widthPixels: 2184, heightPixels: 1968, densityDpi: 374),
         "screen_changed": .screenChanged(widthPixels: 2520, heightPixels: 1080, densityDpi: 374),
         "stream_start": .streamStart(widthPixels: 2184, heightPixels: 1968),
+        "frame_rendered": .frameRendered(presentationTimeMicros: 1_000_000),
+        "keyframe_request": .keyframeRequest,
         "video_frame": .videoFrame(
             isKeyframe: true,
             presentationTimeMicros: 1_000_000,

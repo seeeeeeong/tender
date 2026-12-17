@@ -1,3 +1,5 @@
+import Foundation
+
 public protocol VirtualDisplayPort: AnyObject {
     func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID
     func reconfigure(to geometry: DisplayGeometry) async throws
@@ -10,6 +12,7 @@ public protocol FrameSourcePort: AnyObject {
         geometry: DisplayGeometry,
         deliver: @escaping @Sendable (EncodedFrame) -> Void
     ) async throws
+    func requestKeyframe()
     func stop() async
 }
 
@@ -18,7 +21,22 @@ public protocol FrameSinkPort: AnyObject, Sendable {
     func close() throws
 }
 
+public enum ViewerEvent: Equatable, Sendable {
+    case screen(ViewerScreen)
+    case frameRendered(presentationTime: TimeInterval)
+    case keyframeRequested
+    case framesDropped(Int)
+}
+
 public protocol ViewerLinkPort: FrameSinkPort {
-    func connect() async throws -> AsyncThrowingStream<ViewerScreen, Error>
+    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error>
     func announceStream(_ geometry: DisplayGeometry) throws
+}
+
+public protocol ClockPort: AnyObject, Sendable {
+    func now() -> TimeInterval
+}
+
+public protocol LatencyObserverPort: AnyObject {
+    func observe(_ summary: LatencySummary)
 }

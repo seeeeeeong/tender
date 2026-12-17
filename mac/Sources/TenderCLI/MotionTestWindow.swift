@@ -30,10 +30,25 @@ final class MotionTestWindow {
         layOut()
     }
 
+    static func showWhenDisplayAppears(named name: String) async {
+        for _ in 0..<40 {
+            if let screen = NSScreen.screens.first(where: { $0.localizedName == name }),
+               let id = id(of: screen),
+               let window = MotionTestWindow(on: DisplayID(id)) {
+                window.show()
+                retained.append(window)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+
+    private static var retained: [MotionTestWindow] = []
+
     func show() {
         window.orderFrontRegardless()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            self?.tick()
+            MainActor.assumeIsolated { self?.tick() }
         }
     }
 

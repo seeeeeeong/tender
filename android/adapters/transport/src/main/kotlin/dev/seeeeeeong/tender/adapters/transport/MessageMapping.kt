@@ -11,7 +11,7 @@ internal fun MacLinkEvents.dispatch(message: Message) {
     when (message) {
         is Message.StreamStart -> onStreamStart(StreamFormat(message.widthPixels, message.heightPixels))
         is Message.VideoFrame -> onFrame(EncodedFrame(message.isKeyframe, message.presentationTimeMicros, message.data))
-        is Message.Hello, is Message.ScreenChanged -> Unit
+        is Message.Hello, is Message.ScreenChanged, is Message.FrameRendered, Message.KeyframeRequest -> Unit
     }
 }
 
