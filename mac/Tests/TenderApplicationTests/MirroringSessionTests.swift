@@ -76,12 +76,12 @@ private final class FakeVirtualDisplay: VirtualDisplayPort {
     var createdGeometry: DisplayGeometry?
     var destroyed = false
 
-    func create(named name: String, geometry: DisplayGeometry) throws -> DisplayID {
+    func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID {
         createdGeometry = geometry
         return Self.id
     }
 
-    func reconfigure(to geometry: DisplayGeometry) throws {}
+    func reconfigure(to geometry: DisplayGeometry) async throws {}
 
     func destroy() {
         destroyed = true

@@ -83,12 +83,12 @@ private final class SpyVirtualDisplay: VirtualDisplayPort {
     var reconfigured: [DisplayGeometry] = []
     var destroyed = false
 
-    func create(named name: String, geometry: DisplayGeometry) throws -> DisplayID {
+    func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID {
         created.append(geometry)
         return DisplayID(7)
     }
 
-    func reconfigure(to geometry: DisplayGeometry) throws {
+    func reconfigure(to geometry: DisplayGeometry) async throws {
         reconfigured.append(geometry)
     }
 

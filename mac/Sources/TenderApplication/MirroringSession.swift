@@ -14,7 +14,7 @@ public final class MirroringSession {
     }
 
     public func start(named name: String, geometry: DisplayGeometry) async throws -> DisplayID {
-        let displayID = try display.create(named: name, geometry: geometry)
+        let displayID = try await display.create(named: name, geometry: geometry)
         let sink = self.sink
         let sinkFailure = self.sinkFailure
         do {

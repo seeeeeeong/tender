@@ -1,6 +1,6 @@
 public protocol VirtualDisplayPort: AnyObject {
-    func create(named name: String, geometry: DisplayGeometry) throws -> DisplayID
-    func reconfigure(to geometry: DisplayGeometry) throws
+    func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID
+    func reconfigure(to geometry: DisplayGeometry) async throws
     func destroy()
 }
 

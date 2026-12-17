@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tender</string>
+    <string name="status_listening">Listening on %1$s</string>
+    <string name="status_no_network">No network address. Connect Wi-Fi or a hotspot.</string>
+    <string name="status_usb_hint">USB: adb forward tcp:%1$d tcp:%1$d</string>
+    <string name="status_connected">Mac connected. Waiting for stream.</string>
+</resources>

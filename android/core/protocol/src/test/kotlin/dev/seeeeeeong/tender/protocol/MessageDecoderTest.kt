@@ -1,0 +1,78 @@
+package dev.seeeeeeong.tender.protocol
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class MessageDecoderTest {
+    private val hello = Message.Hello(1, 2184, 1968, 374)
+    private val streamStart = Message.StreamStart(2184, 1968)
+    private val frame = Message.VideoFrame.of(true, 42, ByteArray(3000) { it.toByte() })
+
+    @Test
+    fun decodesMessagesSplitAcrossChunks() {
+        val bytes = MessageEncoder.encode(hello) + MessageEncoder.encode(streamStart) + MessageEncoder.encode(frame)
+        listOf(1, 2, 3, 7, 64, 1000).forEach { chunkSize ->
+            val decoder = MessageDecoder()
+            val decoded = bytes.toList().chunked(chunkSize).flatMap { decoder.feed(it.toByteArray()) }
+            assertEquals(listOf(hello, streamStart, frame), decoded, "chunk size $chunkSize")
+        }
+    }
+
+    @Test
+    fun decodesSeveralMessagesFromOneChunk() {
+        val bytes = MessageEncoder.encode(streamStart) + MessageEncoder.encode(frame)
+        assertEquals(listOf(streamStart, frame), MessageDecoder().feed(bytes))
+    }
+
+    @Test
+    fun respectsOffsetAndLength() {
+        val encoded = MessageEncoder.encode(streamStart)
+        val padded = byteArrayOf(9, 9) + encoded + byteArrayOf(9)
+        assertEquals(listOf(streamStart), MessageDecoder().feed(padded, 2, encoded.size))
+    }
+
+    @Test
+    fun yieldsNothingUntilMessageIsComplete() {
+        val bytes = MessageEncoder.encode(streamStart)
+        val decoder = MessageDecoder()
+        assertTrue(decoder.feed(bytes.copyOfRange(0, bytes.size - 1)).isEmpty())
+        assertEquals(listOf(streamStart), decoder.feed(bytes.copyOfRange(bytes.size - 1, bytes.size)))
+    }
+
+    @Test
+    fun skipsUnknownTypes() {
+        val unknown = byteArrayOf(0x7F, 0, 0, 0, 3, 1, 2, 3)
+        val emptyUnknown = byteArrayOf(0x20, 0, 0, 0, 0)
+        val bytes = unknown + MessageEncoder.encode(streamStart) + emptyUnknown + MessageEncoder.encode(frame)
+        assertEquals(listOf(streamStart, frame), MessageDecoder().feed(bytes))
+    }
+
+    @Test
+    fun rejectsLengthAboveLimit() {
+        val oversized = byteArrayOf(Wire.TYPE_VIDEO_FRAME.toByte(), 0x00, 0x80.toByte(), 0x00, 0x01)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(oversized) }
+    }
+
+    @Test
+    fun rejectsUnsignedLengthWithHighBitSet() {
+        val oversized = byteArrayOf(0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(oversized) }
+    }
+
+    @Test
+    fun acceptsLengthAtLimit() {
+        val payload = ByteArray(Wire.MAX_PAYLOAD_LENGTH.toInt())
+        val header = byteArrayOf(0x7F, 0x00, 0x80.toByte(), 0x00, 0x00)
+        val decoder = MessageDecoder()
+        assertTrue(decoder.feed(header + payload).isEmpty())
+        assertEquals(listOf(streamStart), decoder.feed(MessageEncoder.encode(streamStart)))
+    }
+
+    @Test
+    fun rejectsKnownTypeWithWrongPayloadLength() {
+        val shortStreamStart = byteArrayOf(Wire.TYPE_STREAM_START.toByte(), 0, 0, 0, 4, 0, 0, 0, 1)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(shortStreamStart) }
+    }
+}

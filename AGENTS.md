@@ -8,7 +8,8 @@
   - `TenderAdapters`: OS implementations of the ports (virtual display, capture, encoding, sinks).
   - `CGVirtualDisplayBridge`: Objective-C declarations for the private `CGVirtualDisplay` API.
   - `TenderCLI`: development composition root.
-- `android/`: Android side (from stage 3).
+- `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport` (Android libraries), `app` (composition root).
+- `docs/protocol.md` and `protocol-vectors/`: the wire protocol. Both test suites check the vectors.
 
 ## Rules
 
@@ -21,4 +22,5 @@
 
 ```bash
 cd mac && swift build && swift test
+cd android && ./gradlew test assembleDebug
 ```

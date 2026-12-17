@@ -109,7 +109,12 @@ switch arguments.first {
 case "record":
     exit(await record(RecordOptions(arguments: commandArguments)))
 case "stream":
-    exit(await stream(StreamOptions(arguments: commandArguments)))
+    let options = StreamOptions(arguments: commandArguments)
+    Task.detached {
+        let code = await stream(options)
+        DispatchQueue.main.async { exit(code) }
+    }
+    NSApplication.shared.run()
 default:
     print("usage: tender-cli record [--seconds N] [--output path.h264]")
     print("       tender-cli stream [--host IP] [--port 7420] [--seconds N]")

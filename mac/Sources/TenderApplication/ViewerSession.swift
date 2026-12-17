@@ -34,10 +34,10 @@ public final class ViewerSession {
         let id: DisplayID
         if let displayID {
             await source.stop()
-            try display.reconfigure(to: next)
+            try await display.reconfigure(to: next)
             id = displayID
         } else {
-            id = try display.create(named: displayName, geometry: next)
+            id = try await display.create(named: displayName, geometry: next)
             displayID = id
         }
         geometry = next
