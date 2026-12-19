@@ -10,3 +10,4 @@ android/local.properties
 android/.idea/
 .idea/
 *.iml
+mac/build/

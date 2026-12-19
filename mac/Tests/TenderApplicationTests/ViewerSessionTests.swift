@@ -35,6 +35,18 @@ final class ViewerSessionTests: XCTestCase {
         XCTAssertEqual(source.started.count, 2)
     }
 
+    func testObserverHearsEachStartedStream() async throws {
+        let observer = RecordingSessionObserver()
+        let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(unfolded), .screen(cover)])
+
+        try await makeSession(link: link, observer: observer).run(displayName: "Tender")
+
+        XCTAssertEqual(observer.streams, [
+            DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2),
+            DisplayGeometry(widthPoints: 624, heightPoints: 986, scale: 2),
+        ])
+    }
+
     func testRepeatedScreenDoesNotRestartStream() async throws {
         let source = SpyFrameSource()
         let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(unfolded)])
@@ -64,7 +76,7 @@ final class ViewerSessionTests: XCTestCase {
 
     func testReportsLatencyOncePerInterval() async throws {
         let clock = ManualClock(now: 100)
-        let observer = RecordingLatencyObserver()
+        let observer = RecordingSessionObserver()
         let link = ScriptedViewerLink(events: [
             .screen(unfolded),
             .frameRendered(presentationTime: 100 - 0.040),
@@ -88,7 +100,7 @@ final class ViewerSessionTests: XCTestCase {
 
     func testRepeatedImagesAreLeftOutOfLatency() async throws {
         let clock = ManualClock(now: 100)
-        let observer = RecordingLatencyObserver()
+        let observer = RecordingSessionObserver()
         let repeated = EncodedFrame(payload: Data([9]), isKeyframe: false, presentationTime: 90, repeatsPreviousImage: true)
         let link = ScriptedViewerLink(events: [
             .screen(unfolded),
@@ -170,7 +182,7 @@ final class ViewerSessionTests: XCTestCase {
         source: SpyFrameSource = SpyFrameSource(),
         link: ScriptedViewerLink,
         clock: ManualClock = ManualClock(now: 0),
-        observer: RecordingLatencyObserver = RecordingLatencyObserver(),
+        observer: RecordingSessionObserver? = nil,
         injector: RecordingInjector = RecordingInjector(),
         arranger: FakeWindowArranger? = nil
     ) -> ViewerSession {
@@ -179,7 +191,7 @@ final class ViewerSessionTests: XCTestCase {
             source: source,
             link: link,
             clock: clock,
-            latencyObserver: observer,
+            observer: observer ?? RecordingSessionObserver(),
             injector: injector,
             windows: WindowShuttle(
                 arranger: arranger ?? FakeWindowArranger(),
@@ -191,58 +203,6 @@ final class ViewerSessionTests: XCTestCase {
 
 private enum TestError: Error {
     case dropped
-}
-
-private final class SpyVirtualDisplay: VirtualDisplayPort {
-    var created: [DisplayGeometry] = []
-    var reconfigured: [DisplayGeometry] = []
-    var destroyed = false
-    var onDestroy: () -> Void = {}
-
-    func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID {
-        created.append(geometry)
-        return TestDisplays.viewerID
-    }
-
-    func reconfigure(to geometry: DisplayGeometry) async throws {
-        reconfigured.append(geometry)
-    }
-
-    func globalFrame() -> ScreenRect? {
-        created.isEmpty ? nil : TestDisplays.viewer.frame
-    }
-
-    func destroy() {
-        onDestroy()
-        destroyed = true
-    }
-}
-
-private final class SpyFrameSource: FrameSourcePort {
-    private let emitOnStart: EncodedFrame?
-    var started: [DisplayGeometry] = []
-    var keyframeRequests = 0
-
-    init(emitOnStart: EncodedFrame? = nil) {
-        self.emitOnStart = emitOnStart
-    }
-
-    func start(
-        display: DisplayID,
-        geometry: DisplayGeometry,
-        deliver: @escaping @Sendable (EncodedFrame) -> Void
-    ) async throws {
-        started.append(geometry)
-        if let emitOnStart {
-            deliver(emitOnStart)
-        }
-    }
-
-    func requestKeyframe() {
-        keyframeRequests += 1
-    }
-
-    func stop() async {}
 }
 
 private final class ScriptedViewerLink: ViewerLinkPort, @unchecked Sendable {
@@ -285,29 +245,5 @@ private final class ScriptedViewerLink: ViewerLinkPort, @unchecked Sendable {
 
     func close() throws {
         closed = true
-    }
-}
-
-private final class ManualClock: ClockPort, @unchecked Sendable {
-    private var current: TimeInterval
-
-    init(now: TimeInterval) {
-        current = now
-    }
-
-    func now() -> TimeInterval {
-        current
-    }
-
-    func advance(by interval: TimeInterval) {
-        current += interval
-    }
-}
-
-private final class RecordingLatencyObserver: LatencyObserverPort {
-    var summaries: [LatencySummary] = []
-
-    func observe(_ summary: LatencySummary) {
-        summaries.append(summary)
     }
 }

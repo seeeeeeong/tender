@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "tender-cli", targets: ["TenderCLI"]),
+        .executable(name: "Tender", targets: ["TenderApp"]),
     ],
     targets: [
         .target(name: "TenderDomain"),
@@ -29,12 +30,26 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("Carbon"),
+                .linkedFramework("ServiceManagement"),
             ]
+        ),
+        .target(
+            name: "TenderComposition",
+            dependencies: ["TenderApplication", "TenderAdapters"]
+        ),
+        .target(
+            name: "TenderPresentation",
+            dependencies: ["TenderApplication", "TenderDomain"]
         ),
         .executableTarget(
             name: "TenderCLI",
-            dependencies: ["TenderApplication", "TenderAdapters"],
+            dependencies: ["TenderComposition", "TenderApplication", "TenderAdapters"],
             linkerSettings: [.linkedFramework("AppKit")]
+        ),
+        .executableTarget(
+            name: "TenderApp",
+            dependencies: ["TenderComposition", "TenderPresentation", "TenderApplication", "TenderAdapters"],
+            linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("SwiftUI")]
         ),
         .testTarget(
             name: "TenderDomainTests",
@@ -51,6 +66,10 @@ let package = Package(
         .testTarget(
             name: "TenderAdaptersTests",
             dependencies: ["TenderAdapters"]
+        ),
+        .testTarget(
+            name: "TenderPresentationTests",
+            dependencies: ["TenderPresentation"]
         ),
     ]
 )

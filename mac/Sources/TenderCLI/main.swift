@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import TenderAdapters
 import TenderApplication
+import TenderComposition
 import TenderDomain
 
 let foldUnfolded = DisplayGeometry(widthPoints: 1092, heightPoints: 984, scale: 2)
@@ -27,7 +28,7 @@ struct RecordOptions {
 
 struct StreamOptions {
     var host = "127.0.0.1"
-    var port: UInt16 = 7420
+    var port = ViewerEndpoint.defaultPort
     var seconds: TimeInterval?
     var motionTickInterval: TimeInterval?
     var traces = false
@@ -63,37 +64,30 @@ func reportMissingAccessibility() {
 }
 
 @MainActor
-func makeWindowShuttle() -> (WindowShuttle, CarbonHotkeys) {
-    let shuttle = WindowShuttle(arranger: AXWindowArranger(), layout: ScreenDisplayLayout())
-    let hotkeys = CarbonHotkeys()
+func bindWindowShortcuts(of assembly: TenderAssembly) {
     do {
-        try shuttle.bindShortcuts(to: hotkeys)
+        try assembly.bindWindowShortcuts()
         print("control+option+command+right sends the focused window to Tender, control+option+command+left brings it back")
     } catch {
         print("window shortcuts unavailable: \(error)")
     }
-    return (shuttle, hotkeys)
 }
 
+@MainActor
 func stream(_ options: StreamOptions) async -> Int32 {
     do {
         reportMissingAccessibility()
-        let (windows, hotkeys) = await makeWindowShuttle()
-        let link = try TCPViewerLink(host: options.host, port: options.port)
-        let session = ViewerSession(
-            display: CGVirtualDisplayAdapter(),
-            source: ScreenCaptureFrameSource(),
-            link: options.traces ? TracingViewerLink(wrapping: link) : link,
-            clock: HostClock(),
-            latencyObserver: PrintingLatencyObserver(),
-            injector: CGEventInputInjector(),
-            windows: windows
+        let assembly = TenderAssembly(decorateLink: options.traces ? { TracingViewerLink(wrapping: $0) } : { $0 })
+        bindWindowShortcuts(of: assembly)
+        let session = try assembly.makeSession(
+            for: ViewerEndpoint(host: options.host, port: options.port),
+            observer: PrintingSessionObserver()
         )
         print("connecting to \(options.host):\(options.port)")
-        let run = Task { try await session.run(displayName: "Tender") }
+        let run = Task { try await session.run(displayName: TenderAssembly.displayName) }
         if let tickInterval = options.motionTickInterval {
-            Task { @MainActor in
-                await MotionTestWindow.showWhenDisplayAppears(named: "Tender", tickInterval: tickInterval)
+            Task {
+                await MotionTestWindow.showWhenDisplayAppears(named: TenderAssembly.displayName, tickInterval: tickInterval)
             }
         }
         let interrupt = InterruptHandler { run.cancel() }
@@ -104,7 +98,7 @@ func stream(_ options: StreamOptions) async -> Int32 {
             }
         }
         try await run.value
-        withExtendedLifetime((interrupt, hotkeys)) {}
+        withExtendedLifetime((interrupt, assembly)) {}
         print("viewer disconnected")
         return 0
     } catch {
@@ -122,7 +116,7 @@ func record(_ options: RecordOptions) async -> Int32 {
             source: ScreenCaptureFrameSource(),
             sink: sink
         )
-        let displayID = try await session.start(named: "Tender", geometry: foldUnfolded)
+        let displayID = try await session.start(named: TenderAssembly.displayName, geometry: foldUnfolded)
         EventPump.run(for: 1)
         let motion = MotionTestWindow(on: displayID, tickInterval: 1.0 / 60.0)
         motion?.show()

@@ -10,6 +10,21 @@ public enum VirtualDisplayError: Error, Equatable {
     case notCreated
 }
 
+extension VirtualDisplayError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case let .unsupportedScale(scale):
+            return "A display scale of \(scale)x is not supported"
+        case .creationRejected:
+            return "macOS refused to create the Tender display"
+        case let .modeRejected(geometry), let .hiDPIModeUnavailable(geometry):
+            return "macOS has no \(geometry.widthPoints) x \(geometry.heightPoints) HiDPI mode for the Tender display"
+        case .notCreated:
+            return "The Tender display does not exist"
+        }
+    }
+}
+
 public final class CGVirtualDisplayAdapter: VirtualDisplayPort {
     private static let supportedScale = 2
     private static let maxPixels: UInt32 = 8192

@@ -8,7 +8,7 @@ public final class ViewerSession {
     private let source: FrameSourcePort
     private let link: ViewerLinkPort
     private let clock: ClockPort
-    private let latencyObserver: LatencyObserverPort
+    private let observer: SessionObserverPort
     private let input: InputDispatcher
     private let windows: WindowShuttle
     private var displayID: DisplayID?
@@ -22,7 +22,7 @@ public final class ViewerSession {
         source: FrameSourcePort,
         link: ViewerLinkPort,
         clock: ClockPort,
-        latencyObserver: LatencyObserverPort,
+        observer: SessionObserverPort,
         injector: InputInjectorPort,
         windows: WindowShuttle
     ) {
@@ -30,7 +30,7 @@ public final class ViewerSession {
         self.source = source
         self.link = link
         self.clock = clock
-        self.latencyObserver = latencyObserver
+        self.observer = observer
         input = InputDispatcher(injector: injector, clock: clock)
         self.windows = windows
     }
@@ -59,10 +59,10 @@ public final class ViewerSession {
             if !repeatedFrames.consume(presentationTime) {
                 latencyWindow.record(latency: clock.now() - presentationTime)
             }
-            reportLatencyIfDue()
+            await reportLatencyIfDue()
         case let .framesDropped(count):
             latencyWindow.recordDropped(count)
-            reportLatencyIfDue()
+            await reportLatencyIfDue()
         case let .input(viewerInput):
             guard let geometry, let frame = display.globalFrame() else {
                 return
@@ -95,14 +95,16 @@ public final class ViewerSession {
             }
             try? link.accept(frame)
         }
+        await observer.streamStarted(next)
     }
 
-    private func reportLatencyIfDue() {
+    private func reportLatencyIfDue() async {
         let now = clock.now()
         guard now - latencyWindowStart >= Self.latencyReportInterval, !latencyWindow.isEmpty else {
             return
         }
-        latencyObserver.observe(latencyWindow.close())
+        let summary = latencyWindow.close()
+        await observer.latencyMeasured(summary)
         latencyWindowStart = now
     }
 

@@ -39,8 +39,20 @@ public protocol ClockPort: AnyObject, Sendable {
     func now() -> TimeInterval
 }
 
-public protocol LatencyObserverPort: AnyObject {
-    func observe(_ summary: LatencySummary)
+@MainActor
+public protocol SessionObserverPort: AnyObject {
+    func streamStarted(_ geometry: DisplayGeometry)
+    func latencyMeasured(_ summary: LatencySummary)
+}
+
+public protocol SchedulerPort: AnyObject, Sendable {
+    func now() -> Date
+    func sleep(for interval: TimeInterval) async throws
+}
+
+public protocol EndpointStorePort: AnyObject {
+    func load() -> [ViewerEndpoint]
+    func save(_ endpoints: [ViewerEndpoint])
 }
 
 public protocol InputInjectorPort: AnyObject {

@@ -7,6 +7,15 @@ public enum ScreenCaptureError: Error, Equatable {
     case displayNotShareable(DisplayID)
 }
 
+extension ScreenCaptureError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .displayNotShareable:
+            return "The Tender display cannot be captured; check the Screen Recording permission"
+        }
+    }
+}
+
 public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStreamOutput {
     private static let displayLookupAttempts = 20
     private static let displayLookupInterval: UInt64 = 250_000_000

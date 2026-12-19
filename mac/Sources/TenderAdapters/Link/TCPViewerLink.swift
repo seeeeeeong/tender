@@ -10,9 +10,25 @@ public enum ViewerLinkError: Error, Equatable {
     case notConnected
 }
 
+extension ViewerLinkError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case let .invalidPort(port):
+            return "Port \(port) is not valid"
+        case let .connectionFailed(reason):
+            return "Could not reach the phone: \(reason)"
+        case let .unsupportedProtocolVersion(version):
+            return "The phone app speaks protocol version \(version); update Tender on both sides"
+        case .notConnected:
+            return "Not connected to the phone"
+        }
+    }
+}
+
 public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
     private static let receiveChunk = 64 * 1024
     private static let maxFramesInFlight = 3
+    private static let connectionTimeoutSeconds = 5
 
     private let host: NWEndpoint.Host
     private let port: NWEndpoint.Port
@@ -144,25 +160,34 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
     private static func parameters() -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
+        tcp.connectionTimeout = connectionTimeoutSeconds
         return NWParameters(tls: nil, tcp: tcp)
     }
 
     private static func waitUntilReady(_ connection: NWConnection, on queue: DispatchQueue) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    connection.stateUpdateHandler = nil
-                    continuation.resume()
-                case let .failed(error), let .waiting(error):
-                    connection.stateUpdateHandler = nil
-                    connection.cancel()
-                    continuation.resume(throwing: ViewerLinkError.connectionFailed(error.localizedDescription))
-                default:
-                    break
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        connection.stateUpdateHandler = nil
+                        continuation.resume()
+                    case let .failed(error), let .waiting(error):
+                        connection.stateUpdateHandler = nil
+                        connection.cancel()
+                        continuation.resume(throwing: ViewerLinkError.connectionFailed(error.localizedDescription))
+                    case .cancelled:
+                        connection.stateUpdateHandler = nil
+                        continuation.resume(throwing: CancellationError())
+                    default:
+                        break
+                    }
                 }
+                connection.start(queue: queue)
             }
-            connection.start(queue: queue)
+        } onCancel: {
+            connection.cancel()
         }
     }
 }
