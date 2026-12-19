@@ -1,0 +1,26 @@
+{
+  "pairingKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "macId": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+  "deviceId": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "macNonce": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "phoneNonce": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+  "transcript": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+  "phoneProof": "2f20341dc1efd55b6da5dfd02d629a4335986ba0816c3f2a5b38aaf011e41c07",
+  "macProof": "3da0a4fa9df5c5713c884dd90646a17677d5ce01c96f90a192bcc151689d18be",
+  "macToPhoneKey": "4e12fc062bfba11a0a0528807a85f7b0d1c5d1c5bee2574784bbf45aadd297bc",
+  "phoneToMacKey": "c71b7c77ed9044d540f67bc0d7af3f19aa1b36486cd06fdc4d23c57aa4e67f20",
+  "sealed": [
+    {
+      "vector": "sealed_stream_start",
+      "direction": "macToPhone",
+      "counter": 0,
+      "inner": "stream_start"
+    },
+    {
+      "vector": "sealed_keyframe_request",
+      "direction": "phoneToMac",
+      "counter": 7,
+      "inner": "keyframe_request"
+    }
+  ]
+}

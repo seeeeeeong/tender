@@ -1,6 +1,41 @@
-# Tender wire protocol (version 1)
+# Tender wire protocol (version 2)
 
 The phone is the TCP server and listens on port `7420`. The Mac connects to it, either over Wi-Fi or a hotspot (phone IP), or over USB with `adb forward tcp:7420 tcp:7420` (Mac connects to `127.0.0.1:7420`).
+
+## Connection sequence
+
+1. The Mac opens TCP to the phone and sends AUTH_HELLO.
+2. The phone looks up the pairing key for `macId`. Unknown Mac or unsupported version: it sends AUTH_REJECTED and closes. Otherwise it answers AUTH_CHALLENGE.
+3. The Mac finds the key for `deviceId`, or, while a pairing QR is open, tries each pending key, and verifies `phoneProof`. On failure it closes. Otherwise it sends AUTH_PROOF and binds a pending key to `deviceId`.
+4. The phone verifies `macProof` and closes on failure.
+5. From here on every message in both directions is a SEALED message. The phone's first sealed messages are HELLO, DEVICE_NAME and ADDRESSES. Everything below SEALED in this document travels sealed.
+
+Version 1 had no handshake; version 2 peers reject version 1 peers.
+
+## Pairing
+
+The Mac generates a random 32 byte pairing key and a QR code with the URI
+
+```
+tender://pair?v=2&mac=<macId, 32 hex chars>&key=<pairing key, base64url without padding>&name=<Mac name, percent-encoded>
+```
+
+The phone scans it and stores `(macId, key, name)`. The key never travels over the network. The Mac keeps the key pending until a phone authenticates with it, then stores `(deviceId, key, name, addresses)` in the Keychain. `macId` and `deviceId` are random 16 byte identifiers created once per install.
+
+## Cryptography
+
+- `transcript = macId || deviceId || macNonce || phoneNonce` (96 bytes)
+- `phoneProof = HMAC-SHA256(key, "tender v2 phone proof" || transcript)`
+- `macProof = HMAC-SHA256(key, "tender v2 mac proof" || transcript)`
+- `HKDF-SHA256(ikm = key, salt = macNonce || phoneNonce, info = "tender v2 session", length = 64)`: bytes 0 to 31 are the Mac to phone key, bytes 32 to 63 the phone to Mac key.
+- SEALED uses AES-256-GCM with a 12 byte nonce `direction || 00 00 00 || counter (8 bytes)`, where direction is `01` Mac to phone and `02` phone to Mac, no additional data. Each direction's counter starts at 0 and increases by one per message; a receiver rejects any other counter and closes.
+- Proofs are compared in constant time. Nonces come from a secure random source.
+
+`protocol-vectors/handshake.json` holds the inputs and every derived value for the vectors below.
+
+## Discovery
+
+The phone advertises Bonjour / NSD service `_tender._tcp` on port 7420 with TXT records `id=<deviceId hex>` and `v=2`. The Mac tries, in parallel and staggered by about 250 ms, every candidate for a paired phone: Bonjour results with a matching `id`, the default gateway (phone hotspot), addresses the phone reported in ADDRESSES (for example Tailscale `100.x`), and `127.0.0.1` (USB with `adb forward`). The first candidate that completes the handshake wins; the others are closed.
 
 ## Framing
 
@@ -15,6 +50,42 @@ Every message is:
 All integers are big endian and unsigned. A receiver skips unknown types using `length`. A length above 8 MiB (8388608) is a protocol error and closes the connection.
 
 ## Messages
+
+### `0x20` AUTH_HELLO (Mac to phone, plain)
+
+| Field | Size |
+|---|---|
+| protocolVersion | 1 byte (`2`) |
+| macId | 16 bytes |
+| macNonce | 32 bytes |
+
+### `0x21` AUTH_CHALLENGE (phone to Mac, plain)
+
+| Field | Size |
+|---|---|
+| deviceId | 16 bytes |
+| phoneNonce | 32 bytes |
+| phoneProof | 32 bytes |
+
+### `0x22` AUTH_PROOF (Mac to phone, plain)
+
+| Field | Size |
+|---|---|
+| macProof | 32 bytes |
+
+### `0x23` AUTH_REJECTED (phone to Mac, plain)
+
+| Field | Size |
+|---|---|
+| reason | 1 byte: `1` unknown Mac, `2` bad proof, `3` unsupported version |
+
+### `0x30` SEALED (both directions)
+
+| Field | Size |
+|---|---|
+| counter | 8 bytes |
+| ciphertext | remaining bytes minus 16, the AES-GCM encryption of one complete inner message (type, length, payload) |
+| tag | 16 bytes |
 
 ### `0x01` HELLO (phone to Mac)
 
@@ -83,6 +154,20 @@ The payload is UTF-8 text committed by the phone keyboard. The Mac types it into
 | key | 1 byte: `1` BACKSPACE, `2` ENTER, `3` TAB, `4` ESCAPE, `5` LEFT, `6` RIGHT, `7` UP, `8` DOWN, `9` FORWARD_DELETE |
 | modifiers | 1 byte bitmask: `1` shift, `2` control, `4` option, `8` command |
 
+### `0x09` ADDRESSES (phone to Mac)
+
+The phone's current addresses, sent after HELLO and whenever they change.
+
+| Field | Size |
+|---|---|
+| port | 2 bytes |
+| count | 1 byte |
+| entries | `count` times: family 1 byte (`4` or `6`), then 4 or 16 address bytes |
+
+### `0x0A` DEVICE_NAME (phone to Mac)
+
+The payload is the phone's display name in UTF-8.
+
 ### `0x10` STREAM_START (Mac to phone)
 
 Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder.
@@ -124,3 +209,11 @@ When the Mac's send queue backs up, it drops frames instead of queueing them, th
 | `scroll.hex` | SCROLL at x 32768, y 32768, deltaX -10, deltaY 40 |
 | `text_input.hex` | TEXT_INPUT, `한abc` |
 | `key_input.hex` | KEY_INPUT, ENTER with shift and command |
+| `auth_hello.hex` | AUTH_HELLO with the handshake.json values |
+| `auth_challenge.hex` | AUTH_CHALLENGE with the handshake.json values |
+| `auth_proof.hex` | AUTH_PROOF with the handshake.json values |
+| `auth_rejected.hex` | AUTH_REJECTED, bad proof |
+| `addresses.hex` | ADDRESSES, port 7420, `192.168.0.10` and `fd7a:115c:a1e0::1` |
+| `device_name.hex` | DEVICE_NAME, `Galaxy Z Fold8` |
+| `sealed_stream_start.hex` | SEALED, Mac to phone, counter 0, inner `stream_start.hex` |
+| `sealed_keyframe_request.hex` | SEALED, phone to Mac, counter 7, inner `keyframe_request.hex` |
