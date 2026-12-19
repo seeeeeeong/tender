@@ -172,7 +172,7 @@ The payload is the phone's display name in UTF-8.
 
 ### `0x10` STREAM_START (Mac to phone)
 
-Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder.
+Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder. The stream size may have a different aspect ratio than the phone's screen (mirror mode); the phone then fits it inside the screen with black bars and maps input to the content area.
 
 | Field | Size |
 |---|---|
