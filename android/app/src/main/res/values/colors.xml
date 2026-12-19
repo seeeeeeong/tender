@@ -9,5 +9,7 @@
     <color name="tender_ripple">#33000000</color>
     <color name="tender_state_idle">#FF71717A</color>
     <color name="tender_state_connected">#FF4ADE80</color>
+    <color name="tender_trackpad_surface">#FF18181B</color>
+    <color name="tender_trackpad_edge">#FF27272A</color>
     <color name="ic_launcher_background">#FF15171C</color>
 </resources>

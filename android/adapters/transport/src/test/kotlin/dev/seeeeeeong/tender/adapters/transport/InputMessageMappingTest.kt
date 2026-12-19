@@ -1,5 +1,6 @@
 package dev.seeeeeeong.tender.adapters.transport
 
+import dev.seeeeeeong.tender.domain.CursorAction
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyModifiers
 import dev.seeeeeeong.tender.domain.KeyboardKey
@@ -44,6 +45,24 @@ class InputMessageMappingTest {
             (1..9).toList(),
             KeyboardKey.entries.map { key -> (InputEvent.Key(key).toMessage() as Message.KeyInput).key },
         )
+    }
+
+    @Test
+    fun mapsPointerDeltaInQuarterDp() {
+        assertEquals(Message.PointerDelta(-10, 40), InputEvent.PointerDelta(-10, 40).toMessage())
+    }
+
+    @Test
+    fun mapsCursorButtonsToWireCodes() {
+        assertEquals(
+            listOf(1, 2, 3),
+            CursorAction.entries.map { action -> (InputEvent.CursorButton(action).toMessage() as Message.CursorButton).action },
+        )
+    }
+
+    @Test
+    fun mapsCursorScrollWithSignedDeltas() {
+        assertEquals(Message.CursorScroll(0, -80), InputEvent.CursorScroll(0, -80).toMessage())
     }
 
     @Test

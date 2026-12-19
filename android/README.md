@@ -1,19 +1,20 @@
 # Tender for Android
 
-Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, accepts only Macs it has been paired with, reports its render area to the Mac over an encrypted channel, decodes the H.264 stream to fit the screen, and sends touch and keyboard input back. See `../docs/protocol.md` for the wire protocol (version 2).
+Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, accepts only Macs it has been paired with, reports its render area to the Mac over an encrypted channel, decodes the H.264 stream to fit the screen, and sends touch, trackpad and keyboard input back. See `../docs/protocol.md` for the wire protocol (version 2).
 
 ## Modules
 
 | Module | Kind | Role |
 |---|---|---|
 | `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder, `PhoneHandshake`, `SecureChannel` (AES-256-GCM), HKDF-SHA256 and HMAC-SHA256 over `javax.crypto` |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `PixelBounds`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store and clock ports |
-| `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `KeyboardInput` |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `PixelBounds`, `Posture`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store, trackpad setting and clock ports |
+| `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `TrackpadInterpreter`, `TrackpadMode` and `ViewerLayout`, `KeyboardInput` |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
 | `adapters:transport` | Android library | TCP server on port 7420 with the phone side of the handshake and sealed framing, low latency Wi-Fi lock |
 | `adapters:pairing` | Android library | `KeystorePairingStore` (pairing records encrypted with an Android Keystore AES key), `PreferencesDeviceIdentity` |
 | `adapters:network` | Android library | `LocalAddresses`, `AddressWatcher` (connectivity callbacks plus a 5 s poll), `NsdAdvertiser` |
-| `app` | Android app | `ViewerActivity`, `StreamFrame` (letterboxed `SurfaceView`), `StatusContent` and `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
+| `adapters:posture` | Android library | `WindowPostureWatcher` (Jetpack WindowManager folding features as a `Posture`), `PreferencesTrackpadSetting` |
+| `app` | Android app | `ViewerActivity`, `SplitFrame` (stream above the hinge, trackpad below), `StreamFrame` (letterboxed `SurfaceView`), `TrackpadPane`, `StatusContent` and `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
 
 Dependencies point inward: `app` to adapters and application, adapters to domain (transport and network also to protocol), application to domain.
 
@@ -68,13 +69,13 @@ and connect the Mac to `127.0.0.1:7420`.
 - The screen stays on only while streaming; otherwise the system dims and locks it as usual.
 - On connect the phone sends `HELLO` with the full stream area size in pixels and the display density, then `DEVICE_NAME` (`Settings.Global.DEVICE_NAME`, falling back to `Build.MODEL`) and `ADDRESSES`. All of them, and everything after, travel inside `SEALED`. `HELLO` still carries `protocolVersion` `1` as documented; the protocol version that matters is the one in `AUTH_HELLO`.
 - `ADDRESSES` lists every non-loopback, non-link-local IPv4 and IPv6 address (Wi-Fi first, then hotspot, then the Tailscale `tun` interface, then the rest) and is sent again whenever the set changes.
-- Fold, unfold, and rotation do not recreate the Activity. Stream area size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`. The stream area is the whole window, never the letterboxed content, so the Mac can fit to it.
+- Fold, unfold, and rotation do not recreate the Activity. Stream area size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`. The stream area is the whole window (or, in trackpad mode, the part above the hinge), never the letterboxed content, so the Mac can fit to it.
 - When the `STREAM_START` size has a different aspect ratio than the stream area (for example a mirrored Mac display), the video is scaled to fit, centered, with black bars. The `SurfaceView` is laid out at that rect, so the decoder never stretches the picture.
 - `STREAM_START` (re)creates the decoder. After a (re)start the decoder drops frames until a keyframe arrives.
 - When a Mac disconnects the server keeps listening, the decoder is released, and the app returns to the waiting screen. When the app comes back from the background the surface is recreated at the same letterboxed rect, and the decoder restarts on it with the last stream size and asks for a keyframe.
 - Every frame released to the surface is echoed to the Mac as `FRAME_RENDERED` with its `presentationTimeMicros`, so the Mac can measure latency.
 - The phone sends `KEYFRAME_REQUEST` when the decoder starts or restarts (including when the surface comes back), when a non-key frame arrives while it waits for a keyframe, and when it drops frames (more than 4 queued, or a frame larger than the input buffer). Requests are throttled to one per second; a request inside the window is deferred to the end of the window, not lost.
-- Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED`, `KEYFRAME_REQUEST` and all input messages are never dropped.
+- Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED`, `KEYFRAME_REQUEST` and all input messages (including `POINTER_DELTA`, `CURSOR_BUTTON` and `CURSOR_SCROLL`) are never dropped.
 
 ### Input
 
@@ -93,6 +94,28 @@ Input is sent only while streaming. Touches on the stream are recognized as gest
 - View pixels map to `0..65535` through `StreamViewport.fitting`. Touches anywhere in the stream area count, and points in the black bars are clamped to the nearest content edge. Scroll deltas are converted with the content scale and keep their fractional remainder between steps.
 - Lifting fingers until one is left ends a scroll; the remaining finger does nothing until it lifts.
 - The stream area asks for system gesture exclusion over its whole area so edge drags reach the Mac. Android honors at most 200 dp per edge.
+
+### Trackpad mode
+
+When the phone is half open like a laptop (a `FoldingFeature` in the `HALF_OPENED` state with a horizontal fold, reported by Jetpack WindowManager while the app is started), the window splits at the hinge:
+
+- The stream takes the area above the hinge, letterboxed as usual, and touches there keep working as direct touch. `SCREEN_CHANGED` reports the size of that area so the Mac sizes its virtual display to it; when the mode ends the full size is reported again (both debounced like any other change).
+- The area below the hinge becomes a trackpad: a rounded surface with a "Trackpad" hint that fades after 1.5 s each time it appears. Touches on it are sent as `POINTER_DELTA`, `CURSOR_BUTTON` and `CURSOR_SCROLL`, in quarter dp of finger travel (pixels divided by the display density).
+- A "Trackpad" button next to the keyboard button (shown while streaming in the half open posture) turns the mode off and on. The choice is kept in app preferences (`tender.trackpad`) and defaults to on.
+
+| Gesture on the trackpad | Sent |
+|---|---|
+| One finger move past the touch slop | `POINTER_DELTA` with the whole travel, including the part inside the slop |
+| One finger tap (at most 200 ms, inside the slop) | `PRIMARY_DOWN` on lift, `PRIMARY_UP` when the 250 ms drag window passes or the next touch lifts |
+| Tap, then touch again within 250 ms and move | The button stays down: `POINTER_DELTA`s, then `PRIMARY_UP` on lift |
+| Double tap | `PRIMARY_DOWN`, `PRIMARY_UP`, `PRIMARY_DOWN`, `PRIMARY_UP`; the Mac derives the double click |
+| Two finger tap (at most 200 ms from the first touch, inside the slop) | `SECONDARY_CLICK` |
+| Two finger move past the touch slop | `CURSOR_SCROLL` with the travel of the finger centroid |
+| Second finger while the button is down, touch cancelled, mode turned off | `PRIMARY_UP` |
+
+- Deltas are coalesced to at most one message per 8 ms. Fractional quarter dp carry over to the next message, and travel beyond the 16 bit range of `POINTER_DELTA` is sent in the following messages, so no travel is lost.
+- Pending travel is flushed before every button message, so the Mac always sees the cursor where the press happened.
+- The trackpad asks for system gesture exclusion like the stream area.
 
 The keyboard button in the bottom right corner (shown only while streaming) shows or hides the soft keyboard. It moves up with the keyboard.
 

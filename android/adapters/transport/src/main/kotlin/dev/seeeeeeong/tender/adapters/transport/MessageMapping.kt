@@ -1,5 +1,6 @@
 package dev.seeeeeeong.tender.adapters.transport
 
+import dev.seeeeeeong.tender.domain.CursorAction
 import dev.seeeeeeong.tender.domain.EncodedFrame
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyModifiers
@@ -26,6 +27,9 @@ internal fun MacLinkEvents.dispatch(message: Message) {
         is Message.KeyInput,
         is Message.Addresses,
         is Message.DeviceName,
+        is Message.PointerDelta,
+        is Message.CursorButton,
+        is Message.CursorScroll,
         is Message.AuthHello,
         is Message.AuthChallenge,
         is Message.AuthProof,
@@ -49,6 +53,9 @@ internal fun InputEvent.toMessage(): Message = when (this) {
     is InputEvent.Scroll -> Message.Scroll(position.x, position.y, deltaX, deltaY)
     is InputEvent.Text -> Message.TextInput(text)
     is InputEvent.Key -> Message.KeyInput(key.wireCode, modifiers.wireMask)
+    is InputEvent.PointerDelta -> Message.PointerDelta(quarterDpX, quarterDpY)
+    is InputEvent.CursorButton -> Message.CursorButton(action.wireCode)
+    is InputEvent.CursorScroll -> Message.CursorScroll(quarterDpX, quarterDpY)
 }
 
 private val PointerAction.wireCode: Int
@@ -57,6 +64,13 @@ private val PointerAction.wireCode: Int
         PointerAction.PRIMARY_DOWN -> Message.Pointer.ACTION_PRIMARY_DOWN
         PointerAction.PRIMARY_UP -> Message.Pointer.ACTION_PRIMARY_UP
         PointerAction.SECONDARY_CLICK -> Message.Pointer.ACTION_SECONDARY_CLICK
+    }
+
+private val CursorAction.wireCode: Int
+    get() = when (this) {
+        CursorAction.PRIMARY_DOWN -> Message.CursorButton.ACTION_PRIMARY_DOWN
+        CursorAction.PRIMARY_UP -> Message.CursorButton.ACTION_PRIMARY_UP
+        CursorAction.SECONDARY_CLICK -> Message.CursorButton.ACTION_SECONDARY_CLICK
     }
 
 private val KeyboardKey.wireCode: Int
