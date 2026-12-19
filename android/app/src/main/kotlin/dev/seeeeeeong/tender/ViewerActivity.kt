@@ -20,7 +20,6 @@ import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
-import dev.seeeeeeong.tender.adapters.posture.WindowPostureWatcher
 import dev.seeeeeeong.tender.application.ViewerState
 import dev.seeeeeeong.tender.domain.Pairing
 import dev.seeeeeeong.tender.domain.ScreenSize
@@ -35,11 +34,7 @@ class ViewerActivity : Activity() {
     private lateinit var scanner: PairingScanner
     private lateinit var keyboardView: MacKeyboardView
     private lateinit var keyboardToggle: TextView
-    private lateinit var trackpadPane: TrackpadPane
-    private lateinit var splitFrame: SplitFrame
-    private lateinit var trackpadToggle: TextView
     private lateinit var zoomChip: TextView
-    private lateinit var postureWatcher: WindowPostureWatcher
     private var viewerState: ViewerState = ViewerState.Listening
     private var pendingScreen: ScreenSize? = null
     private val reportPendingScreen = Runnable { pendingScreen?.let(composition.session::updateScreen) }
@@ -58,33 +53,17 @@ class ViewerActivity : Activity() {
         statusPanel = StatusPanel(this, composition.deviceName, onPair = ::scanPairingCode, onForget = ::confirmForget)
         keyboardView = MacKeyboardView(this, composition.keyboard, composition.keys)
         keyboardToggle = createKeyboardToggle()
-        trackpadPane = TrackpadPane(this)
-        splitFrame = SplitFrame(
-            context = this,
-            stream = streamFrame,
-            trackpad = trackpadPane,
-            layoutFor = composition.trackpadMode::layout,
-            onTrackpadChanged = ::onTrackpadShown,
-        )
-        trackpadToggle = createTrackpadToggle()
         zoomChip = createZoomChip()
-        postureWatcher = WindowPostureWatcher(this, splitFrame) { posture ->
-            composition.trackpadMode.posture = posture
-            refreshTrackpad()
-        }
         setContentView(
             FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(keyboardView, FrameLayout.LayoutParams(1, 1))
-                addView(splitFrame, matchParent())
+                addView(streamFrame, matchParent())
                 addView(statusPanel.view, matchParent())
                 addView(keyboardToggle, toggleLayoutParams())
-                addView(trackpadToggle, trackpadToggleLayoutParams())
                 addView(zoomChip, zoomChipLayoutParams())
                 setOnApplyWindowInsetsListener { _, insets ->
-                    val imeOffset = -insets.getInsets(WindowInsets.Type.ime()).bottom.toFloat()
-                    keyboardToggle.translationY = imeOffset
-                    trackpadToggle.translationY = imeOffset
+                    keyboardToggle.translationY = -insets.getInsets(WindowInsets.Type.ime()).bottom.toFloat()
                     insets
                 }
             },
@@ -99,11 +78,6 @@ class ViewerActivity : Activity() {
             excludeSystemGestures(view)
             updateViewport()
         }
-        trackpadPane.setOnTouchListener { _, event ->
-            TouchSamples.from(event)?.let(composition.trackpad::onTouch)
-            true
-        }
-        trackpadPane.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> excludeSystemGestures(view) }
         composition.start()
         render(viewerState)
     }
@@ -111,11 +85,9 @@ class ViewerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         composition.enterForeground()
-        postureWatcher.start()
     }
 
     override fun onStop() {
-        postureWatcher.stop()
         composition.leaveForeground()
         super.onStop()
     }
@@ -129,7 +101,6 @@ class ViewerActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         composition.gestures.updateDensity(resources.displayMetrics.density)
-        composition.trackpad.updateDensity(resources.displayMetrics.density)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -165,12 +136,8 @@ class ViewerActivity : Activity() {
         streamFrame.format = (state as? ViewerState.Streaming)?.format
         streamFrame.keepScreenOn = streaming
         keyboardToggle.visibility = if (streaming) View.VISIBLE else View.GONE
-        if (!streaming) {
-            keyboardView.hide()
-            composition.trackpad.reset()
-        }
+        if (!streaming) keyboardView.hide()
         updateViewport()
-        refreshTrackpad()
         statusPanel.render(StatusContent.of(state, composition.pairings(), composition.addresses, ViewerComposition.PORT))
     }
 
@@ -215,22 +182,6 @@ class ViewerActivity : Activity() {
         composition.gestures.updateViewport(streamFrame.viewport)
     }
 
-    private fun refreshTrackpad() {
-        val mode = composition.trackpadMode
-        trackpadToggle.visibility = if (viewerState is ViewerState.Streaming && mode.isAvailable) View.VISIBLE else View.GONE
-        styleTrackpadToggle(mode.isEnabled)
-        splitFrame.requestLayout()
-    }
-
-    private fun toggleTrackpad() {
-        composition.trackpadMode.toggle()
-        refreshTrackpad()
-    }
-
-    private fun onTrackpadShown(shown: Boolean) {
-        if (shown) trackpadPane.showHint() else composition.trackpad.reset()
-    }
-
     private fun excludeSystemGestures(view: View) {
         view.systemGestureExclusionRects = listOf(Rect(0, 0, view.width, view.height))
     }
@@ -255,16 +206,6 @@ class ViewerActivity : Activity() {
         setOnClickListener { toggleKeyboard() }
     }
 
-    private fun createTrackpadToggle() = TextView(this).apply {
-        text = getString(R.string.trackpad_toggle)
-        contentDescription = getString(R.string.trackpad_toggle_description)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, TRACKPAD_TOGGLE_TEXT_SP)
-        gravity = Gravity.CENTER
-        setPadding(dp(TRACKPAD_TOGGLE_PADDING_DP), 0, dp(TRACKPAD_TOGGLE_PADDING_DP), 0)
-        visibility = View.GONE
-        setOnClickListener { toggleTrackpad() }
-    }
-
     private fun createZoomChip() = TextView(this).apply {
         text = getString(R.string.zoom_reset)
         contentDescription = getString(R.string.zoom_reset_description)
@@ -280,23 +221,6 @@ class ViewerActivity : Activity() {
         visibility = View.GONE
         setOnClickListener { composition.gestures.resetZoom() }
     }
-
-    private fun styleTrackpadToggle(enabled: Boolean) {
-        val color = if (enabled) getColor(R.color.tender_accent) else Color.argb(220, 255, 255, 255)
-        trackpadToggle.isSelected = enabled
-        trackpadToggle.setTextColor(color)
-        trackpadToggle.background = GradientDrawable().apply {
-            cornerRadius = dp(TOGGLE_SIZE_DP) / 2f
-            setColor(Color.argb(90, 0, 0, 0))
-            setStroke(dp(1), if (enabled) color else Color.argb(90, 255, 255, 255))
-        }
-    }
-
-    private fun trackpadToggleLayoutParams() =
-        FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(TOGGLE_SIZE_DP)).apply {
-            gravity = Gravity.BOTTOM or Gravity.END
-            setMargins(dp(TOGGLE_MARGIN_DP), dp(TOGGLE_MARGIN_DP), dp(TOGGLE_MARGIN_DP * 2 + TOGGLE_SIZE_DP), dp(TOGGLE_MARGIN_DP))
-        }
 
     private fun zoomChipLayoutParams() =
         FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(ZOOM_CHIP_HEIGHT_DP)).apply {
@@ -347,8 +271,6 @@ class ViewerActivity : Activity() {
         const val SCREEN_REPORT_DEBOUNCE_MILLIS = 500L
         const val TOGGLE_SIZE_DP = 44
         const val TOGGLE_MARGIN_DP = 12
-        const val TRACKPAD_TOGGLE_TEXT_SP = 14f
-        const val TRACKPAD_TOGGLE_PADDING_DP = 16
         const val ZOOM_CHIP_HEIGHT_DP = 32
         const val ZOOM_CHIP_TEXT_SP = 13f
         const val ZOOM_CHIP_PADDING_DP = 14

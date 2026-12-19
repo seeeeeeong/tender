@@ -44,9 +44,6 @@ class MessageDecoderTest {
             Message.TextInput("가나다 😀"),
             Message.TextInput(""),
             Message.KeyInput(Message.KeyInput.KEY_FORWARD_DELETE, 0x0F),
-            Message.PointerDelta(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()),
-            Message.CursorButton(Message.CursorButton.ACTION_SECONDARY_CLICK),
-            Message.CursorScroll(Int.MIN_VALUE, Int.MAX_VALUE),
             Message.Navigate(Message.Navigate.DIRECTION_BACK),
             Message.Navigate(Message.Navigate.DIRECTION_FORWARD),
         )
@@ -69,13 +66,10 @@ class MessageDecoderTest {
     }
 
     @Test
-    fun rejectsTrackpadMessagesWithWrongPayloadLength() {
-        val shortDelta = byteArrayOf(Wire.TYPE_POINTER_DELTA.toByte(), 0, 0, 0, 2, 0, 0)
-        val longButton = byteArrayOf(Wire.TYPE_CURSOR_BUTTON.toByte(), 0, 0, 0, 2, 1, 0)
-        val shortScroll = byteArrayOf(Wire.TYPE_CURSOR_SCROLL.toByte(), 0, 0, 0, 4, 0, 0, 0, 0)
+    fun rejectsNavigateWithWrongPayloadLength() {
         val emptyNavigate = byteArrayOf(Wire.TYPE_NAVIGATE.toByte(), 0, 0, 0, 0)
         val longNavigate = byteArrayOf(Wire.TYPE_NAVIGATE.toByte(), 0, 0, 0, 2, 1, 0)
-        listOf(shortDelta, longButton, shortScroll, emptyNavigate, longNavigate).forEach { bytes ->
+        listOf(emptyNavigate, longNavigate).forEach { bytes ->
             assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
         }
     }
@@ -113,6 +107,13 @@ class MessageDecoderTest {
         val emptyUnknown = byteArrayOf(0x7E, 0, 0, 0, 0)
         val bytes = unknown + MessageEncoder.encode(streamStart) + emptyUnknown + MessageEncoder.encode(frame)
         assertEquals(listOf(streamStart, frame), MessageDecoder().feed(bytes))
+    }
+
+    @Test
+    fun skipsReservedTypes() {
+        val reserved = (0x0B..0x0D).map { type -> byteArrayOf(type.toByte(), 0, 0, 0, 2, 1, 2) }
+        val bytes = reserved.reduce(ByteArray::plus) + MessageEncoder.encode(streamStart)
+        assertEquals(listOf(streamStart), MessageDecoder().feed(bytes))
     }
 
     @Test

@@ -9,28 +9,10 @@ sealed interface InputEvent {
 
     data class Key(val key: KeyboardKey, val modifiers: KeyModifiers = KeyModifiers.NONE) : InputEvent
 
-    data class PointerDelta(val quarterDpX: Int, val quarterDpY: Int) : InputEvent {
-        init {
-            require(quarterDpX in DELTA_RANGE && quarterDpY in DELTA_RANGE) {
-                "Pointer delta ($quarterDpX, $quarterDpY) is outside $DELTA_RANGE"
-            }
-        }
-
-        companion object {
-            val DELTA_RANGE: IntRange = Short.MIN_VALUE..Short.MAX_VALUE
-        }
-    }
-
-    data class CursorButton(val action: CursorAction) : InputEvent
-
-    data class CursorScroll(val quarterDpX: Int, val quarterDpY: Int) : InputEvent
-
     data class Navigate(val direction: NavigationDirection) : InputEvent
 }
 
 enum class PointerAction { MOVE, PRIMARY_DOWN, PRIMARY_UP, SECONDARY_CLICK }
-
-enum class CursorAction { PRIMARY_DOWN, PRIMARY_UP, SECONDARY_CLICK }
 
 enum class NavigationDirection { BACK, FORWARD }
 

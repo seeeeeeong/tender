@@ -26,9 +26,6 @@
     <string name="scanner_failed">Cannot open the code scanner: %1$s</string>
     <string name="keyboard_toggle">⌨</string>
     <string name="keyboard_toggle_description">Show or hide the keyboard</string>
-    <string name="trackpad_hint">Trackpad</string>
-    <string name="trackpad_toggle">Trackpad</string>
-    <string name="trackpad_toggle_description">Turn the trackpad on or off</string>
     <string name="zoom_reset">1x</string>
     <string name="zoom_reset_description">Reset zoom</string>
 </resources>

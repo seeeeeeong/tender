@@ -14,7 +14,6 @@ import dev.seeeeeeong.tender.domain.ScheduledTask
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
 import dev.seeeeeeong.tender.domain.StreamZoom
-import dev.seeeeeeong.tender.domain.TrackpadSettingPort
 
 class FakeMacLink : MacLinkPort {
     sealed interface Sent {
@@ -151,14 +150,6 @@ class FakePairingStore(initial: List<Pairing> = emptyList()) : PairingStorePort 
         if (failSaves) throw IllegalStateException("Store unavailable")
         saves++
         stored = pairings
-    }
-}
-
-class FakeTrackpadSetting(var stored: Boolean) : TrackpadSettingPort {
-    override fun isEnabled(): Boolean = stored
-
-    override fun setEnabled(enabled: Boolean) {
-        stored = enabled
     }
 }
 

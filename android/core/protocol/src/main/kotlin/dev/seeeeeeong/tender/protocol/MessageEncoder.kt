@@ -55,17 +55,6 @@ object MessageEncoder {
             val name = message.name.encodeToByteArray()
             frame(Wire.TYPE_DEVICE_NAME, name.size) { put(name) }
         }
-        is Message.PointerDelta -> frame(Wire.TYPE_POINTER_DELTA, 4) {
-            putShort(message.deltaX.toShort())
-            putShort(message.deltaY.toShort())
-        }
-        is Message.CursorButton -> frame(Wire.TYPE_CURSOR_BUTTON, 1) {
-            put(message.action.toByte())
-        }
-        is Message.CursorScroll -> frame(Wire.TYPE_CURSOR_SCROLL, 8) {
-            putInt(message.deltaX)
-            putInt(message.deltaY)
-        }
         is Message.Navigate -> frame(Wire.TYPE_NAVIGATE, 1) {
             put(message.direction.toByte())
         }

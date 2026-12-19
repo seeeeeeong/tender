@@ -66,26 +66,6 @@ sealed interface Message {
         }
     }
 
-    data class PointerDelta(
-        val deltaX: Int,
-        val deltaY: Int,
-    ) : Message
-
-    data class CursorButton(
-        val action: Int,
-    ) : Message {
-        companion object {
-            const val ACTION_PRIMARY_DOWN: Int = 1
-            const val ACTION_PRIMARY_UP: Int = 2
-            const val ACTION_SECONDARY_CLICK: Int = 3
-        }
-    }
-
-    data class CursorScroll(
-        val deltaX: Int,
-        val deltaY: Int,
-    ) : Message
-
     data class Navigate(
         val direction: Int,
     ) : Message {

@@ -57,7 +57,6 @@ dependencies {
     implementation(project(":adapters:transport"))
     implementation(project(":adapters:pairing"))
     implementation(project(":adapters:network"))
-    implementation(project(":adapters:posture"))
     implementation(libs.play.services.code.scanner)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(platform(libs.junit.bom))

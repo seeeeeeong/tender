@@ -2,7 +2,6 @@ package dev.seeeeeeong.tender.application
 
 import dev.seeeeeeong.tender.application.FakeFrameDecoder.Call
 import dev.seeeeeeong.tender.application.FakeMacLink.Sent
-import dev.seeeeeeong.tender.domain.CursorAction
 import dev.seeeeeeong.tender.domain.EncodedFrame
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyboardKey
@@ -269,28 +268,6 @@ class ViewerSessionTest {
         session.sendInput(click)
         session.sendInput(enter)
         assertEquals(listOf<Sent>(Sent.Input(click), Sent.Input(enter)), link.sent)
-    }
-
-    @Test
-    fun forwardsTrackpadInputWhileStreaming() {
-        startStreaming()
-        val trackpad = listOf<InputEvent>(
-            InputEvent.PointerDelta(-10, 40),
-            InputEvent.CursorButton(CursorAction.PRIMARY_DOWN),
-            InputEvent.CursorScroll(0, -80),
-        )
-        trackpad.forEach(session::sendInput)
-        assertEquals(trackpad.map<InputEvent, Sent>(Sent::Input), link.sent)
-    }
-
-    @Test
-    fun dropsTrackpadInputWhenNotStreaming() {
-        val click = InputEvent.CursorButton(CursorAction.SECONDARY_CLICK)
-        session.sendInput(click)
-        session.updateScreen(unfolded)
-        events.onConnected()
-        session.sendInput(InputEvent.PointerDelta(1, 1))
-        assertTrue(link.sent.none { it is Sent.Input })
     }
 
     @Test

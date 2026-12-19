@@ -24,9 +24,6 @@ object Wire {
     const val TYPE_KEY_INPUT: Int = 0x08
     const val TYPE_ADDRESSES: Int = 0x09
     const val TYPE_DEVICE_NAME: Int = 0x0A
-    const val TYPE_POINTER_DELTA: Int = 0x0B
-    const val TYPE_CURSOR_BUTTON: Int = 0x0C
-    const val TYPE_CURSOR_SCROLL: Int = 0x0D
     const val TYPE_NAVIGATE: Int = 0x0E
     const val TYPE_STREAM_START: Int = 0x10
     const val TYPE_VIDEO_FRAME: Int = 0x11

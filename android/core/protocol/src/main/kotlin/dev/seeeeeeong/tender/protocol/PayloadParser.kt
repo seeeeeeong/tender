@@ -33,15 +33,6 @@ internal object PayloadParser {
         }
         Wire.TYPE_ADDRESSES -> payload.requireMinimumLength(type, 3) { addresses(type) }
         Wire.TYPE_DEVICE_NAME -> Message.DeviceName(payload.utf8())
-        Wire.TYPE_POINTER_DELTA -> payload.requireLength(type, 4) {
-            Message.PointerDelta(deltaX = short.toInt(), deltaY = short.toInt())
-        }
-        Wire.TYPE_CURSOR_BUTTON -> payload.requireLength(type, 1) {
-            Message.CursorButton(action = unsignedByte())
-        }
-        Wire.TYPE_CURSOR_SCROLL -> payload.requireLength(type, 8) {
-            Message.CursorScroll(deltaX = int, deltaY = int)
-        }
         Wire.TYPE_NAVIGATE -> payload.requireLength(type, 1) {
             Message.Navigate(direction = unsignedByte())
         }

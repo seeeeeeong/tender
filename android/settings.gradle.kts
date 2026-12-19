@@ -24,6 +24,5 @@ include(
     ":adapters:transport",
     ":adapters:pairing",
     ":adapters:network",
-    ":adapters:posture",
     ":app",
 )

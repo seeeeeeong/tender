@@ -8,7 +8,6 @@ import dev.seeeeeeong.tender.adapters.network.AddressWatcher
 import dev.seeeeeeong.tender.adapters.network.NsdAdvertiser
 import dev.seeeeeeong.tender.adapters.pairing.KeystorePairingStore
 import dev.seeeeeeong.tender.adapters.pairing.PreferencesDeviceIdentity
-import dev.seeeeeeong.tender.adapters.posture.PreferencesTrackpadSetting
 import dev.seeeeeeong.tender.adapters.transport.LowLatencyWifiLock
 import dev.seeeeeeong.tender.adapters.transport.TcpMacLink
 import dev.seeeeeeong.tender.application.FlickRule
@@ -16,8 +15,6 @@ import dev.seeeeeeong.tender.application.InputSink
 import dev.seeeeeeong.tender.application.KeyboardInput
 import dev.seeeeeeong.tender.application.PairingRegistry
 import dev.seeeeeeong.tender.application.TouchGestureInterpreter
-import dev.seeeeeeong.tender.application.TrackpadInterpreter
-import dev.seeeeeeong.tender.application.TrackpadMode
 import dev.seeeeeeong.tender.application.ViewerSession
 import dev.seeeeeeong.tender.application.ViewerStateListener
 import dev.seeeeeeong.tender.application.ZoomListener
@@ -68,17 +65,6 @@ class ViewerComposition(
         pixelsPerDp = pixelsPerDp,
         flickRule = flickRule,
     )
-    val trackpadMode = TrackpadMode(PreferencesTrackpadSetting(context))
-    val trackpad = TrackpadInterpreter(
-        clock = clock,
-        sink = input,
-        pixelsPerDp = pixelsPerDp,
-        touchSlopDp = touchSlopPixels / pixelsPerDp,
-        tapTimeoutMillis = TAP_TIMEOUT_MILLIS,
-        tapDragWindowMillis = TAP_DRAG_WINDOW_MILLIS,
-        coalesceIntervalMillis = POINTER_COALESCE_INTERVAL_MILLIS,
-        flickRule = flickRule,
-    )
     val keyboard = KeyboardInput(input)
     val keys = KeyEventForwarder(keyboard)
     private val advertiser = NsdAdvertiser(context, deviceId, deviceName, PORT)
@@ -116,7 +102,6 @@ class ViewerComposition(
         advertiser.stop()
         addressWatcher.stop()
         gestures.updateViewport(null)
-        trackpad.reset()
         session.stop()
         decoder.shutdown()
         clock.shutdown()
@@ -131,9 +116,6 @@ class ViewerComposition(
         private const val PINCH_SLOP_TOUCH_SLOPS = 2f
         private const val TWO_FINGER_TAP_TIMEOUT_MILLIS = 250L
         private const val MAX_ZOOM_SCALE = 4f
-        private const val TAP_TIMEOUT_MILLIS = 200L
-        private const val TAP_DRAG_WINDOW_MILLIS = 250L
-        private const val POINTER_COALESCE_INTERVAL_MILLIS = 8L
         private const val FLICK_MIN_TRAVEL_DP = 80f
         private const val FLICK_MIN_HORIZONTAL_RATIO = 2.5f
         private const val FLICK_MIN_SPEED_DP_PER_SECOND = 600f

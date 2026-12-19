@@ -13,7 +13,7 @@
   - `TenderApp`: the menu bar app (SwiftUI `MenuBarExtra`), the production composition root. Views stay thin; logic goes to `TenderPresentation` or `TenderApplication`.
   - `TenderCLI`: development composition root.
   - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives.
-- `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network`, `adapters/posture` (Android libraries), `app` (composition root).
+- `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network` (Android libraries), `app` (composition root).
 - `docs/protocol.md` and `protocol-vectors/`: the wire protocol. Both test suites check the vectors.
 
 ## Rules
