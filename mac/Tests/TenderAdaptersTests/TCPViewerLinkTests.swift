@@ -114,6 +114,25 @@ final class TCPViewerLinkTests: XCTestCase {
         }
     }
 
+    func testUnresolvableServiceGivesUpInsteadOfWaitingForever() async throws {
+        let link = try TCPViewerLink(
+            route: .service(name: "tender-missing-\(UUID().uuidString)", domain: "local."),
+            credentials: LinkCredentials(macID: macID, knownKeys: [:], pendingKeys: []),
+            random: SecureRandom()
+        )
+        let started = Date()
+
+        do {
+            _ = try await link.authenticate()
+            XCTFail("expected authentication to fail")
+        } catch let error as LinkError {
+            XCTAssertFalse(error.reachedPhone)
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 8)
+    }
+
     func testRejectsPortZero() {
         XCTAssertThrowsError(try TCPViewerLink(
             route: .address(ViewerEndpoint(host: "127.0.0.1", port: 0)),

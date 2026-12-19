@@ -215,27 +215,62 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
         try Task.checkCancellation()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let readiness = Readiness(continuation: continuation, connection: connection)
                 connection.stateUpdateHandler = { state in
                     switch state {
                     case .ready:
-                        connection.stateUpdateHandler = nil
-                        continuation.resume()
+                        readiness.succeed()
                     case let .failed(error), let .waiting(error):
-                        connection.stateUpdateHandler = nil
-                        connection.cancel()
-                        continuation.resume(throwing: LinkError.unreachable(error.localizedDescription))
+                        readiness.fail(LinkError.unreachable(error.localizedDescription))
                     case .cancelled:
-                        connection.stateUpdateHandler = nil
-                        continuation.resume(throwing: CancellationError())
+                        readiness.fail(CancellationError())
                     default:
                         break
                     }
+                }
+                queue.asyncAfter(deadline: .now() + .seconds(connectionTimeoutSeconds)) {
+                    readiness.fail(LinkError.unreachable("no answer within \(connectionTimeoutSeconds) seconds"))
                 }
                 connection.start(queue: queue)
             }
         } onCancel: {
             connection.cancel()
         }
+    }
+}
+
+private final class Readiness: @unchecked Sendable {
+    private let continuation: CheckedContinuation<Void, Error>
+    private let connection: NWConnection
+    private var settled = false
+
+    init(continuation: CheckedContinuation<Void, Error>, connection: NWConnection) {
+        self.continuation = continuation
+        self.connection = connection
+    }
+
+    func succeed() {
+        guard settle() else {
+            return
+        }
+        continuation.resume()
+    }
+
+    func fail(_ error: Error) {
+        guard settle() else {
+            return
+        }
+        connection.cancel()
+        continuation.resume(throwing: error)
+    }
+
+    private func settle() -> Bool {
+        guard !settled else {
+            return false
+        }
+        settled = true
+        connection.stateUpdateHandler = nil
+        return true
     }
 }
 
