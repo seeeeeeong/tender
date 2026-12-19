@@ -26,7 +26,7 @@ class ViewerComposition(
     private val onAddressesChanged: (List<NetworkAddress>) -> Unit,
 ) {
     private val deviceId = PreferencesDeviceIdentity(context).deviceId()
-    private val deviceName = DeviceNames.current(context)
+    val deviceName: String = DeviceNames.current(context)
     private val pairings = PairingRegistry(KeystorePairingStore(File(context.noBackupFilesDir, PAIRINGS_FILE)))
     private val link = TcpMacLink(deviceId = deviceId, pairings = pairings, port = PORT, wifiLock = wifiLock(context))
     val decoder = MediaCodecFrameDecoder()

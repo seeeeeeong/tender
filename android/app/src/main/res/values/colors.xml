@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tender_background">#FF000000</color>
+    <color name="tender_text_primary">#FFF4F4F5</color>
+    <color name="tender_text_secondary">#FFA1A1AA</color>
+    <color name="tender_text_muted">#FF71717A</color>
+    <color name="tender_accent">#FFF5B841</color>
+    <color name="tender_on_accent">#FF1A1407</color>
+    <color name="tender_ripple">#33000000</color>
+    <color name="tender_state_idle">#FF71717A</color>
+    <color name="tender_state_connected">#FF4ADE80</color>
+    <color name="ic_launcher_background">#FF15171C</color>
+</resources>

@@ -1,19 +1,19 @@
 # Tender for Android
 
-Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, accepts only Macs it has been paired with, reports its render area to the Mac over an encrypted channel, decodes the H.264 stream full screen, and sends touch and keyboard input back. See `../docs/protocol.md` for the wire protocol (version 2).
+Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, accepts only Macs it has been paired with, reports its render area to the Mac over an encrypted channel, decodes the H.264 stream to fit the screen, and sends touch and keyboard input back. See `../docs/protocol.md` for the wire protocol (version 2).
 
 ## Modules
 
 | Module | Kind | Role |
 |---|---|---|
 | `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder, `PhoneHandshake`, `SecureChannel` (AES-256-GCM), HKDF-SHA256 and HMAC-SHA256 over `javax.crypto` |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store and clock ports |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `PixelBounds`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store and clock ports |
 | `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `KeyboardInput` |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
 | `adapters:transport` | Android library | TCP server on port 7420 with the phone side of the handshake and sealed framing, low latency Wi-Fi lock |
 | `adapters:pairing` | Android library | `KeystorePairingStore` (pairing records encrypted with an Android Keystore AES key), `PreferencesDeviceIdentity` |
 | `adapters:network` | Android library | `LocalAddresses`, `AddressWatcher` (connectivity callbacks plus a 5 s poll), `NsdAdvertiser` |
-| `app` | Android app | `ViewerActivity`, `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
+| `app` | Android app | `ViewerActivity`, `StreamFrame` (letterboxed `SurfaceView`), `StatusContent` and `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
 
 Dependencies point inward: `app` to adapters and application, adapters to domain (transport and network also to protocol), application to domain.
 
@@ -28,6 +28,23 @@ cd android
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+### Release
+
+```bash
+./gradlew assembleRelease
+```
+
+Release builds are shrunk and optimized by R8 with resource shrinking. The Play services and ML Kit libraries ship their own keep rules, so the app adds none. To sign, create `android/keystore.properties` (gitignored, as are `*.jks` and `*.keystore`):
+
+```properties
+storeFile=/absolute/or/android-relative/path/to/tender.jks
+storePassword=...
+keyAlias=tender
+keyPassword=...
+```
+
+With the file present the output is `app/build/outputs/apk/release/app-release.apk`; without it the release build is left unsigned as `app-release-unsigned.apk`.
+
 ## Install and run
 
 ```bash
@@ -35,7 +52,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n dev.seeeeeeong.tender/.ViewerActivity
 ```
 
-Pair first: on the Mac, show the pairing QR code; on the phone, tap "Pair with a Mac" and scan it. After that the app shows the addresses it listens on and the paired Macs. The Mac finds the phone through Bonjour, the hotspot gateway, the addresses the phone reported, or over USB:
+Pair first: on the Mac, show the pairing QR code; on the phone, tap "Scan pairing code" and scan it. After that the app shows the paired Macs and the addresses it listens on. The Mac finds the phone through Bonjour, the hotspot gateway, the addresses the phone reported, or over USB:
 
 ```bash
 adb forward tcp:7420 tcp:7420
@@ -47,10 +64,14 @@ and connect the Mac to `127.0.0.1:7420`.
 
 - One Mac connection at a time. A new connection replaces the current one only after it authenticates; connections still in the handshake never disturb the current Mac.
 - Each accepted socket runs the handshake on its own thread (at most 8 at once) and is closed if it does not finish within 5 seconds. Unknown Macs get `AUTH_REJECTED` with reason 1, other protocol versions reason 3, a wrong `macProof` reason 2. Any plain message after the handshake, a failed tag, or an unexpected counter closes the connection.
-- On connect the phone sends `HELLO` with the SurfaceView size in pixels and the display density, then `DEVICE_NAME` (`Settings.Global.DEVICE_NAME`, falling back to `Build.MODEL`) and `ADDRESSES`. All of them, and everything after, travel inside `SEALED`. `HELLO` still carries `protocolVersion` `1` as documented; the protocol version that matters is the one in `AUTH_HELLO`.
+- The status screen shows the phone's name and one of three states: not paired (scan a pairing code), waiting for a Mac (paired Macs with Forget, IPv4 addresses with the port, the `adb forward` command for USB), or connected and waiting for the stream. It is hidden while streaming.
+- The screen stays on only while streaming; otherwise the system dims and locks it as usual.
+- On connect the phone sends `HELLO` with the full stream area size in pixels and the display density, then `DEVICE_NAME` (`Settings.Global.DEVICE_NAME`, falling back to `Build.MODEL`) and `ADDRESSES`. All of them, and everything after, travel inside `SEALED`. `HELLO` still carries `protocolVersion` `1` as documented; the protocol version that matters is the one in `AUTH_HELLO`.
 - `ADDRESSES` lists every non-loopback, non-link-local IPv4 and IPv6 address (Wi-Fi first, then hotspot, then the Tailscale `tun` interface, then the rest) and is sent again whenever the set changes.
-- Fold, unfold, and rotation do not recreate the Activity. Surface size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`.
+- Fold, unfold, and rotation do not recreate the Activity. Stream area size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`. The stream area is the whole window, never the letterboxed content, so the Mac can fit to it.
+- When the `STREAM_START` size has a different aspect ratio than the stream area (for example a mirrored Mac display), the video is scaled to fit, centered, with black bars. The `SurfaceView` is laid out at that rect, so the decoder never stretches the picture.
 - `STREAM_START` (re)creates the decoder. After a (re)start the decoder drops frames until a keyframe arrives.
+- When a Mac disconnects the server keeps listening, the decoder is released, and the app returns to the waiting screen. When the app comes back from the background the surface is recreated at the same letterboxed rect, and the decoder restarts on it with the last stream size and asks for a keyframe.
 - Every frame released to the surface is echoed to the Mac as `FRAME_RENDERED` with its `presentationTimeMicros`, so the Mac can measure latency.
 - The phone sends `KEYFRAME_REQUEST` when the decoder starts or restarts (including when the surface comes back), when a non-key frame arrives while it waits for a keyframe, and when it drops frames (more than 4 queued, or a frame larger than the input buffer). Requests are throttled to one per second; a request inside the window is deferred to the end of the window, not lost.
 - Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED`, `KEYFRAME_REQUEST` and all input messages are never dropped.
@@ -69,9 +90,9 @@ Input is sent only while streaming. Touches on the stream are recognized as gest
 | Touch cancelled by the system | `PRIMARY_UP` if a drag was active |
 
 - The touch slop is the platform's scaled touch slop. A long press fires from a timer, or from the next touch sample's timestamp if that arrives first.
-- View pixels map to `0..65535` through `StreamViewport`. The stream currently fills the view; a letterboxed content rect is supported, and points outside it are clamped to its edge. Scroll deltas keep their fractional remainder between steps.
+- View pixels map to `0..65535` through `StreamViewport.fitting`. Touches anywhere in the stream area count, and points in the black bars are clamped to the nearest content edge. Scroll deltas are converted with the content scale and keep their fractional remainder between steps.
 - Lifting fingers until one is left ends a scroll; the remaining finger does nothing until it lifts.
-- The stream view asks for system gesture exclusion over its whole area so edge drags reach the Mac. Android honors at most 200 dp per edge.
+- The stream area asks for system gesture exclusion over its whole area so edge drags reach the Mac. Android honors at most 200 dp per edge.
 
 The keyboard button in the bottom right corner (shown only while streaming) shows or hides the soft keyboard. It moves up with the keyboard.
 

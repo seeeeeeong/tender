@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tender</string>
-    <string name="status_listening">Listening on %1$s</string>
-    <string name="status_no_network">No network address. Connect Wi-Fi or a hotspot.</string>
-    <string name="status_usb_hint">USB: adb forward tcp:%1$d tcp:%1$d</string>
-    <string name="status_connected">Mac connected. Waiting for stream.</string>
-    <string name="status_not_paired">No Mac is paired with this phone.\n\nOn the Mac, open Tender and show the pairing code, then scan it here.</string>
-    <string name="paired_macs">Paired Macs</string>
-    <string name="pair_with_mac">Pair with a Mac</string>
+    <string name="status_not_paired_title">Pair with a Mac</string>
+    <string name="status_not_paired_body">On the Mac, open Tender and show the pairing code, then scan it with this phone.</string>
+    <string name="status_waiting_title">Waiting for a Mac</string>
+    <string name="status_waiting_body">A paired Mac connects on its own over Wi-Fi, a hotspot, Tailscale or USB.</string>
+    <string name="status_connected_title">Connected</string>
+    <string name="status_connected_body">Waiting for the Mac to start the display.</string>
+    <string name="status_no_network">No network. Join Wi-Fi or turn on the hotspot.</string>
+    <string name="section_this_phone">This phone</string>
+    <string name="section_paired_macs">Paired Macs</string>
+    <string name="section_addresses">Addresses</string>
+    <string name="section_usb">USB</string>
+    <string name="usb_forward_command">adb forward tcp:%1$d tcp:%1$d</string>
+    <string name="pair_with_mac">Scan pairing code</string>
     <string name="pair_another_mac">Pair another Mac</string>
     <string name="forget">Forget</string>
     <string name="forget_description">Forget %1$s</string>

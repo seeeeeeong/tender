@@ -50,6 +50,26 @@ class StreamViewportTest {
     }
 
     @Test
+    fun fittingSameAspectRatioFillsView() {
+        val viewport = StreamViewport.fitting(2184, 1968, stream)
+        assertEquals(ViewRect(0f, 0f, 2184f, 1968f), viewport.content)
+    }
+
+    @Test
+    fun fittingMirroredMacDisplayInsideUnfoldedPhone() {
+        val viewport = StreamViewport.fitting(2184, 1968, StreamFormat(3024, 1964))
+        assertEquals(PixelBounds(0, 275, 2184, 1693), viewport.content.pixelBounds())
+    }
+
+    @Test
+    fun pixelBoundsRoundEdgesToWholePixels() {
+        val bounds = ViewRect(10.4f, 20.6f, 99.3f, 50.2f).pixelBounds()
+        assertEquals(PixelBounds(10, 21, 110, 71), bounds)
+        assertEquals(100, bounds.width)
+        assertEquals(50, bounds.height)
+    }
+
+    @Test
     fun convertsViewDeltasToStreamPixels() {
         val viewport = StreamViewport.fitting(1000, 1000, StreamFormat(2000, 1000))
         assertEquals(20f, viewport.streamPixelsX(10f))

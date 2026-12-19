@@ -204,6 +204,20 @@ class TcpMacLinkHandshakeTest {
     }
 
     @Test
+    fun acceptsTheMacAgainAfterItDisconnects() {
+        link.open(events)
+        val first = connectedMac()
+        first.close()
+        assertEquals(Event.Disconnected, events.next())
+
+        val second = connectedMac()
+        second.sendSealed(Message.StreamStart(1512, 982))
+        assertEquals(Event.StreamStart(StreamFormat(1512, 982)), events.next())
+        link.sendKeyframeRequest()
+        assertEquals(Message.KeyframeRequest, second.receiveSealed())
+    }
+
+    @Test
     fun forgottenMacCannotReconnect() {
         link.open(events)
         pairings.remove(macId)

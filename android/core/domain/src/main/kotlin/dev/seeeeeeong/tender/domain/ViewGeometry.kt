@@ -1,6 +1,7 @@
 package dev.seeeeeeong.tender.domain
 
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 data class ViewPoint(val x: Float, val y: Float) {
     fun distanceTo(other: ViewPoint): Float = hypot(x - other.x, y - other.y)
@@ -17,4 +18,7 @@ data class ViewRect(val left: Float, val top: Float, val width: Float, val heigh
     init {
         require(width > 0f && height > 0f) { "View rect must have a positive size, got $width x $height" }
     }
+
+    fun pixelBounds(): PixelBounds =
+        PixelBounds(left.roundToInt(), top.roundToInt(), (left + width).roundToInt(), (top + height).roundToInt())
 }

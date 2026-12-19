@@ -16,19 +16,18 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import dev.seeeeeeong.tender.application.ViewerState
 import dev.seeeeeeong.tender.domain.Pairing
 import dev.seeeeeeong.tender.domain.ScreenSize
-import dev.seeeeeeong.tender.domain.StreamViewport
 
 class ViewerActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var composition: ViewerComposition
     private lateinit var surfaceView: SurfaceView
+    private lateinit var streamFrame: StreamFrame
     private lateinit var statusPanel: StatusPanel
     private lateinit var scanner: PairingScanner
     private lateinit var keyboardView: MacKeyboardView
@@ -39,23 +38,22 @@ class ViewerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
         surfaceView = SurfaceView(this)
+        streamFrame = StreamFrame(this, surfaceView, onAreaChanged = ::scheduleScreenReport)
         scanner = PairingScanner(this)
-        statusPanel = StatusPanel(this, onPair = ::scanPairingCode, onForget = ::confirmForget)
         composition = ViewerComposition(
             context = this,
             stateListener = { state -> mainHandler.post { render(state) } },
             onAddressesChanged = { render(viewerState) },
         )
+        statusPanel = StatusPanel(this, composition.deviceName, onPair = ::scanPairingCode, onForget = ::confirmForget)
         keyboardView = MacKeyboardView(this, composition.keyboard, composition.keys)
         keyboardToggle = createKeyboardToggle()
         setContentView(
             FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(keyboardView, FrameLayout.LayoutParams(1, 1))
-                addView(surfaceView, matchParent())
+                addView(streamFrame, matchParent())
                 addView(statusPanel.view, matchParent())
                 addView(keyboardToggle, toggleLayoutParams())
                 setOnApplyWindowInsetsListener { _, insets ->
@@ -66,11 +64,11 @@ class ViewerActivity : Activity() {
         )
 
         surfaceView.holder.addCallback(surfaceCallback)
-        surfaceView.setOnTouchListener { _, event ->
+        streamFrame.setOnTouchListener { _, event ->
             TouchSamples.from(event)?.let(composition.gestures::onTouch)
             true
         }
-        surfaceView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+        streamFrame.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             view.systemGestureExclusionRects = listOf(Rect(0, 0, view.width, view.height))
             updateViewport()
         }
@@ -114,11 +112,12 @@ class ViewerActivity : Activity() {
     private fun render(state: ViewerState) {
         viewerState = state
         val streaming = state is ViewerState.Streaming
-        statusPanel.view.visibility = if (streaming) View.GONE else View.VISIBLE
+        streamFrame.format = (state as? ViewerState.Streaming)?.format
+        streamFrame.keepScreenOn = streaming
         keyboardToggle.visibility = if (streaming) View.VISIBLE else View.GONE
         if (!streaming) keyboardView.hide()
         updateViewport()
-        if (!streaming) statusPanel.render(state, composition.pairings(), composition.addresses)
+        statusPanel.render(StatusContent.of(state, composition.pairings(), composition.addresses, ViewerComposition.PORT))
     }
 
     private fun scanPairingCode() {
@@ -159,13 +158,7 @@ class ViewerActivity : Activity() {
     }
 
     private fun updateViewport() {
-        val format = (viewerState as? ViewerState.Streaming)?.format
-        val viewport = if (format != null && surfaceView.width > 0 && surfaceView.height > 0) {
-            StreamViewport.filling(surfaceView.width, surfaceView.height, format)
-        } else {
-            null
-        }
-        composition.gestures.updateViewport(viewport)
+        composition.gestures.updateViewport(streamFrame.viewport)
     }
 
     private fun toggleKeyboard() {
@@ -220,9 +213,7 @@ class ViewerActivity : Activity() {
             composition.decoder.attachSurface(holder.surface)
         }
 
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            scheduleScreenReport(width, height)
-        }
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             composition.decoder.detachSurface()

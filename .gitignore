@@ -11,3 +11,6 @@ android/.idea/
 .idea/
 *.iml
 mac/build/
+android/keystore.properties
+*.jks
+*.keystore
