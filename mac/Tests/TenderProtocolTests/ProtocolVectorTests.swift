@@ -23,9 +23,6 @@ final class ProtocolVectorTests: XCTestCase {
             Data([0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
         ]),
         "device_name": .deviceName("Galaxy Z Fold8"),
-        "pointer_delta": .pointerDelta(deltaX: -10, deltaY: 40),
-        "cursor_button": .cursorButton(action: 1),
-        "cursor_scroll": .cursorScroll(deltaX: 0, deltaY: -80),
         "navigate": .navigate(direction: 1),
         "auth_hello": .authHello(protocolVersion: 2, macID: Vectors.macID, macNonce: Vectors.macNonce),
         "auth_challenge": .authChallenge(deviceID: Vectors.deviceID, phoneNonce: Vectors.phoneNonce, phoneProof: Vectors.phoneProof),
@@ -80,6 +77,15 @@ final class ProtocolVectorTests: XCTestCase {
         XCTAssertEqual(decoded, [Self.expectations["stream_start"]])
     }
 
+    func testSkipsReservedMessageTypes() throws {
+        let reserved = Data([0x0B, 0, 0, 0, 4, 0xFF, 0xF6, 0x00, 0x28, 0x0C, 0, 0, 0, 1, 0x01, 0x0D, 0, 0, 0, 0])
+        var decoder = MessageDecoder()
+
+        let decoded = try decoder.append(reserved + Vectors.message(named: "navigate"))
+
+        XCTAssertEqual(decoded, [Self.expectations["navigate"]])
+    }
+
     func testDecodesEmptyTextInput() throws {
         var decoder = MessageDecoder()
 
@@ -99,9 +105,6 @@ final class ProtocolVectorTests: XCTestCase {
             (0x05, [1, 0x80, 0x00, 0x40]),
             (0x06, [0x80, 0x00, 0x80, 0x00, 0, 0, 0, 1, 0, 0, 0]),
             (0x08, [2]),
-            (0x0B, [0xFF, 0xF6, 0x00]),
-            (0x0C, []),
-            (0x0D, [0, 0, 0, 0, 0xFF, 0xFF, 0xFF]),
         ]
         for (type, payload) in truncated {
             var decoder = MessageDecoder()

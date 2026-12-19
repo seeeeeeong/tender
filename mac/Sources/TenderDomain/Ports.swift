@@ -32,7 +32,6 @@ public enum ViewerEvent: Equatable, Sendable {
     case keyframeRequested
     case framesDropped(Int)
     case input(ViewerInput)
-    case trackpad(TrackpadInput)
     case navigate(NavigationDirection)
     case phoneName(String)
     case addresses([ViewerEndpoint])
@@ -105,20 +104,6 @@ public protocol GatewayPort: AnyObject, Sendable {
 
 public protocol InputInjectorPort: AnyObject {
     func inject(_ input: InjectedInput)
-}
-
-public protocol CursorPort: AnyObject {
-    func location() -> ScreenPoint?
-    func displayFrames() -> [ScreenRect]
-}
-
-@MainActor
-public protocol PhoneScreenPort: AnyObject {
-    var isRunning: Bool { get }
-    func availability() -> PhoneScreenAvailability
-    func attachedPhones() async -> [AttachedPhone]
-    func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor (PhoneScreenExit) -> Void) throws
-    func stop()
 }
 
 @MainActor

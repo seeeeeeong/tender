@@ -170,35 +170,11 @@ The phone's current addresses, sent after HELLO and whenever they change.
 
 The payload is the phone's display name in UTF-8.
 
-### `0x0B` POINTER_DELTA (phone to Mac)
-
-Relative pointer movement from the trackpad mode (a Fold held half open like a laptop, the lower half used as a trackpad). Units are quarter density independent pixels (1/4 dp) of finger travel; the Mac applies its own acceleration and moves the cursor across all displays.
-
-| Field | Size |
-|---|---|
-| deltaX | 2 bytes, signed, positive moves right |
-| deltaY | 2 bytes, signed, positive moves down |
-
-### `0x0C` CURSOR_BUTTON (phone to Mac)
-
-A button action at the current cursor position. The Mac derives double clicks from timing, as for POINTER.
-
-| Field | Size |
-|---|---|
-| action | 1 byte: `1` PRIMARY_DOWN, `2` PRIMARY_UP, `3` SECONDARY_CLICK |
-
-### `0x0D` CURSOR_SCROLL (phone to Mac)
-
-A two finger scroll step at the current cursor position.
-
-| Field | Size |
-|---|---|
-| deltaX | 4 bytes, signed, 1/4 dp, positive moves content right |
-| deltaY | 4 bytes, signed, 1/4 dp, positive moves content down |
+Types `0x0B` to `0x0D` are reserved (an earlier trackpad mode, removed).
 
 ### `0x0E` NAVIGATE (phone to Mac)
 
-A quick horizontal two finger flick, on the stream or on the trackpad. Like a Mac trackpad, flicking toward the right goes back. The Mac sends the app's back or forward shortcut (command left bracket or command right bracket).
+A quick horizontal two finger flick on the stream. Like a Mac trackpad, flicking toward the right goes back. The Mac sends the app's back or forward shortcut (command left bracket or command right bracket).
 
 | Field | Size |
 |---|---|
@@ -252,8 +228,5 @@ When the Mac's send queue backs up, it drops frames instead of queueing them, th
 | `addresses.hex` | ADDRESSES, port 7420, `192.168.0.10` and `fd7a:115c:a1e0::1` |
 | `device_name.hex` | DEVICE_NAME, `Galaxy Z Fold8` |
 | `sealed_stream_start.hex` | SEALED, Mac to phone, counter 0, inner `stream_start.hex` |
-| `pointer_delta.hex` | POINTER_DELTA, deltaX -10, deltaY 40 |
-| `cursor_button.hex` | CURSOR_BUTTON, PRIMARY_DOWN |
-| `cursor_scroll.hex` | CURSOR_SCROLL, deltaX 0, deltaY -80 |
 | `navigate.hex` | NAVIGATE, BACK |
 | `sealed_keyframe_request.hex` | SEALED, phone to Mac, counter 7, inner `keyframe_request.hex` |

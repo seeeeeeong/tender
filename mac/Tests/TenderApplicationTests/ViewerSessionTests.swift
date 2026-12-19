@@ -472,7 +472,6 @@ final class ViewerSessionTests: XCTestCase {
         clock: ManualClock = ManualClock(now: 0),
         observer: RecordingSessionObserver? = nil,
         injector: RecordingInjector = RecordingInjector(),
-        cursor: FakeCursor = FakeCursor(),
         arranger: FakeWindowArranger? = nil,
         mainDisplay: FakeMainDisplay = FakeMainDisplay(),
         windows: WindowShuttle? = nil,
@@ -486,7 +485,6 @@ final class ViewerSessionTests: XCTestCase {
             clock: clock,
             observer: observer ?? RecordingSessionObserver(),
             injector: injector,
-            cursor: cursor,
             windows: windows ?? makeWindows(arranger: arranger ?? FakeWindowArranger()),
             preferences: preferences
         )

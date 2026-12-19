@@ -22,20 +22,14 @@ final class MenuModel {
     private(set) var permissions: [PermissionRow] = []
     private(set) var launchesAtLogin = false
     private(set) var problem: String?
-    private(set) var phoneScreenRow = PhoneScreenRow(state: .checking)
     var hostText = ""
 
     @ObservationIgnored private let assembly = TenderAssembly()
     @ObservationIgnored private let coordinator: ConnectionCoordinator
-    @ObservationIgnored private let phoneScreen: PhoneScreenController
     @ObservationIgnored private lazy var pairingWindow = PairingWindowController(model: self)
 
     init() {
         coordinator = assembly.makeConnectionCoordinator()
-        phoneScreen = assembly.makePhoneScreen()
-        phoneScreen.onChange = { [weak self] in
-            self?.syncWithPhoneScreen()
-        }
         coordinator.onChange = { [weak self] in
             self?.syncWithCoordinator()
         }
@@ -120,18 +114,6 @@ final class MenuModel {
         copy(invitation.uri)
     }
 
-    func refreshPhoneScreen() async {
-        await phoneScreen.refresh()
-    }
-
-    func showPhoneScreen(_ phone: AttachedPhone) {
-        phoneScreen.show(phone)
-    }
-
-    func hidePhoneScreen() {
-        phoneScreen.hide()
-    }
-
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -171,7 +153,6 @@ final class MenuModel {
     }
 
     func quit() async {
-        phoneScreen.hide()
         await coordinator.shutDown()
         NSApplication.shared.terminate(nil)
     }
@@ -180,11 +161,6 @@ final class MenuModel {
         state = coordinator.state
         preferences = coordinator.preferences
         recentEndpoints = coordinator.recentEndpoints.endpoints
-        phoneScreen.setMirroring(coordinator.isMirroring)
-    }
-
-    private func syncWithPhoneScreen() {
-        phoneScreenRow = PhoneScreenRow(state: phoneScreen.state, problem: phoneScreen.problem)
     }
 
     private func syncWithPairing() {

@@ -8,7 +8,7 @@ public final class WindowShuttle {
 
     private let arranger: WindowArrangerPort
     private let layout: DisplayLayoutPort
-    public private(set) var viewerDisplay: DisplayID?
+    private var viewerDisplay: DisplayID?
     private var origins: [WindowID: ScreenRect] = [:]
 
     public init(arranger: WindowArrangerPort, layout: DisplayLayoutPort) {

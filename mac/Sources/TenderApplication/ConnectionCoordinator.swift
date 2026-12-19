@@ -35,13 +35,6 @@ public final class ConnectionCoordinator {
 
     public var onChange: (() -> Void)?
 
-    public var isMirroring: Bool {
-        guard case .streaming = state else {
-            return false
-        }
-        return preferences.mode == .mirror
-    }
-
     private let connector: PhoneConnector
     private let sessions: ViewerSessionFactory
     private let pairing: PairingService

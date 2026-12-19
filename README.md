@@ -74,18 +74,6 @@ Changing the text size while streaming resizes the Tender display in place. Tend
 
 An app signed ad hoc gets a new code signature with every build, so macOS may ask again for Keychain access to the paired phones after a rebuild.
 
-### Show Phone Screen
-
-**Show Phone Screen** in the menu opens the phone's own screen in a Mac window with [scrcpy](https://github.com/Genymobile/scrcpy), for example to use phone apps while the phone serves as a display or trackpad. Tender looks for `scrcpy` in `/opt/homebrew/bin`, `/usr/local/bin` and then `PATH`, and for `adb` in the same places plus `~/Library/Android/sdk/platform-tools`, and passes the `adb` it found to scrcpy through `ADB`.
-
-- If scrcpy is missing the row says **scrcpy is not installed** with a button that copies `brew install scrcpy`; if adb is missing it offers `brew install --cask android-platform-tools`.
-- The phone has to be connected over USB with USB debugging on; otherwise the row says so. With several devices, the button becomes a menu of their serial numbers.
-- The window is titled `Phone` and is placed on the Mac's main display (`--window-x`, `--window-y`, `--window-height` inside its frame), or on the first other display when the Tender display is the main one; never on the Tender display, where a mirror of the phone would show itself without end.
-- While streaming in Mirror mode the row says **Unavailable while mirroring** for the same reason, and switching to Mirror closes a scrcpy window that is open.
-- `adb devices` gets 3 seconds; a probe that takes longer is killed and counts as no device.
-- If scrcpy quits on its own within 5 seconds (for example while the phone still asks to allow USB debugging), the row shows scrcpy's last error line until the next attempt.
-- **Hide Phone Screen** and quitting Tender stop scrcpy. If the scrcpy window is closed or the phone is unplugged, the row returns to **Show Phone Screen**.
-
 ## Stream to the phone from the command line
 
 `tender-cli` stays as a development tool with test windows and protocol tracing.
@@ -112,23 +100,7 @@ The CLI uses the same Keychain items as the app. Set `TENDER_KEYCHAIN_SERVICE` t
 
 The Mac turns POINTER, SCROLL, TEXT_INPUT and KEY_INPUT messages from the phone into mouse, scroll wheel and keyboard events on the Tender display, or on the main display in Mirror mode. Positions are fractions of the stream, so they land on the same spot whatever the text size or letterboxing. Two quick taps within 0.4 s and 4 points of each other become a double click. Scroll deltas are converted from stream pixels to points of the display being shown, so content follows the finger at every text size.
 
-A quick horizontal two finger flick, on the stream or on the trackpad, sends NAVIGATE. The Mac presses command [ for back (flick toward the right, as on a Mac trackpad) or command ] for forward, using the bracket key positions so it works with any keyboard layout. This works in Extend and Mirror mode and needs no display, since key presses go to the focused app.
-
-### Trackpad mode
-
-With the Fold held half open like a laptop, the phone can use its lower half as a trackpad. It then sends relative movement (POINTER_DELTA), buttons (CURSOR_BUTTON) and two finger scrolling (CURSOR_SCROLL) instead of positions, and the Mac moves its own cursor across all displays, in Extend and Mirror mode alike. The cursor stops at the edges of the displays (the union of their frames), buttons and scrolling act where the cursor is, a held button followed by movement drags, and two quick clicks become a double click as with touches.
-
-Finger travel arrives in quarter dp. The Mac turns it into points with an acceleration curve that depends on the finger's speed, measured from the time between samples:
-
-| Parameter | Value |
-|---|---|
-| Gain at or below 40 dp/s | 0.8 points per dp |
-| Gain at or above 1600 dp/s | 4.5 points per dp |
-| Between them | `0.8 + 3.7 * t^1.3`, `t` the position of the speed between 40 and 1600 dp/s |
-| Time between samples | clamped to 8 to 50 ms, so bursts after network jitter and the first sample after a pause stay gentle |
-| Scrolling | 2 points per dp, no acceleration, same sign as SCROLL |
-
-Slow movement maps one dp of finger travel (about 0.16 mm) to less than one point for precise targeting; a quick flick across the trackpad half crosses a MacBook screen. All values live in `TrackpadTuning.standard` (`mac/Sources/TenderDomain/TrackpadTuning.swift`).
+A quick horizontal two finger flick on the stream sends NAVIGATE. The Mac presses command [ for back (flick toward the right, as on a Mac trackpad) or command ] for forward, using the bracket key positions so it works with any keyboard layout. This works in Extend and Mirror mode and needs no display, since key presses go to the focused app.
 
 ### Window shortcuts
 

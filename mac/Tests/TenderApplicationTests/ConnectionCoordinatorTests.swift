@@ -422,12 +422,10 @@ final class ConnectionCoordinatorTests: XCTestCase {
         try await waitUntil { self.link.isOpen }
         link.send(.screen(unfolded))
         try await waitUntil { self.isStreaming }
-        XCTAssertFalse(coordinator.isMirroring)
 
         coordinator.setMode(.mirror)
 
         try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.mirroredGeometry, latency: nil) }
-        XCTAssertTrue(coordinator.isMirroring)
         XCTAssertTrue(factory.display.destroyed)
         XCTAssertEqual(link.announced, [unfoldedGeometry, mirroredGeometry])
         XCTAssertEqual(link.connectCount, 1)
@@ -436,7 +434,6 @@ final class ConnectionCoordinatorTests: XCTestCase {
         coordinator.setMode(.extend)
 
         try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.unfoldedGeometry, latency: nil) }
-        XCTAssertFalse(coordinator.isMirroring)
         XCTAssertEqual(factory.display.created.count, 2)
         XCTAssertEqual(link.connectCount, 1)
     }

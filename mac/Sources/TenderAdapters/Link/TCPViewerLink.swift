@@ -183,8 +183,6 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
             return .keyframeRequested
         case .pointer, .scroll, .textInput, .keyInput:
             return ViewerInputTranslator.input(from: message).map(ViewerEvent.input)
-        case .pointerDelta, .cursorButton, .cursorScroll:
-            return ViewerInputTranslator.trackpad(from: message).map(ViewerEvent.trackpad)
         case .navigate:
             return ViewerInputTranslator.navigation(from: message).map(ViewerEvent.navigate)
         case let .deviceName(name):

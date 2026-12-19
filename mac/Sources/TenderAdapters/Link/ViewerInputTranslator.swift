@@ -19,19 +19,6 @@ enum ViewerInputTranslator {
         }
     }
 
-    static func trackpad(from message: TenderMessage) -> TrackpadInput? {
-        switch message {
-        case let .pointerDelta(deltaX, deltaY):
-            return .move(deltaX: Int(deltaX), deltaY: Int(deltaY))
-        case let .cursorButton(action):
-            return cursorButton(action).map(TrackpadInput.button)
-        case let .cursorScroll(deltaX, deltaY):
-            return .scroll(deltaX: Int(deltaX), deltaY: Int(deltaY))
-        default:
-            return nil
-        }
-    }
-
     static func navigation(from message: TenderMessage) -> NavigationDirection? {
         guard case let .navigate(direction) = message else {
             return nil
@@ -50,15 +37,6 @@ enum ViewerInputTranslator {
     private static func pointerAction(_ raw: UInt8) -> PointerAction? {
         switch raw {
         case 0: .move
-        case 1: .primaryDown
-        case 2: .primaryUp
-        case 3: .secondaryClick
-        default: nil
-        }
-    }
-
-    private static func cursorButton(_ raw: UInt8) -> CursorButton? {
-        switch raw {
         case 1: .primaryDown
         case 2: .primaryUp
         case 3: .secondaryClick

@@ -91,23 +91,3 @@ enum TestDisplays {
         isMain: false
     )
 }
-
-final class FakeCursor: CursorPort {
-    var current: ScreenPoint?
-    var frames: [ScreenRect]
-    private(set) var reads = 0
-
-    init(at current: ScreenPoint? = ScreenPoint(x: 700, y: 500), frames: [ScreenRect] = [TestDisplays.main.frame, TestDisplays.viewer.frame]) {
-        self.current = current
-        self.frames = frames
-    }
-
-    func location() -> ScreenPoint? {
-        reads += 1
-        return current
-    }
-
-    func displayFrames() -> [ScreenRect] {
-        frames
-    }
-}

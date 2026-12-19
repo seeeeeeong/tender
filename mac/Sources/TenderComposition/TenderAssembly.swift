@@ -46,16 +46,9 @@ public final class TenderAssembly: ViewerSessionFactory, ViewerLinkFactory {
             clock: HostClock(),
             observer: observer,
             injector: CGEventInputInjector(),
-            cursor: CGCursor(),
             windows: windows,
             preferences: preferences
         )
-    }
-
-    public func makePhoneScreen() -> PhoneScreenController {
-        PhoneScreenController(screen: ScrcpyPhoneScreen(), layout: ScreenDisplayLayout()) { [windows] in
-            windows.viewerDisplay
-        }
     }
 
     public func makeConnector() -> PhoneConnector {

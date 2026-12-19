@@ -50,17 +50,6 @@ public enum MessageEncoder {
         case let .deviceName(name):
             type = .deviceName
             payload.write(Data(name.utf8))
-        case let .pointerDelta(deltaX, deltaY):
-            type = .pointerDelta
-            payload.write(UInt16(bitPattern: deltaX))
-            payload.write(UInt16(bitPattern: deltaY))
-        case let .cursorButton(action):
-            type = .cursorButton
-            payload.write(action)
-        case let .cursorScroll(deltaX, deltaY):
-            type = .cursorScroll
-            payload.write(UInt32(bitPattern: deltaX))
-            payload.write(UInt32(bitPattern: deltaY))
         case let .navigate(direction):
             type = .navigate
             payload.write(direction)
