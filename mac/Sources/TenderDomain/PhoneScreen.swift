@@ -1,3 +1,5 @@
+import Foundation
+
 public enum PhoneScreenAvailability: Equatable, Sendable {
     case available
     case scrcpyMissing
@@ -11,6 +13,16 @@ public struct AttachedPhone: Equatable, Hashable, Sendable {
     public init(serial: String, model: String? = nil) {
         self.serial = serial
         self.model = model
+    }
+}
+
+public struct PhoneScreenExit: Equatable, Sendable {
+    public let runTime: TimeInterval
+    public let lastErrorLine: String?
+
+    public init(runTime: TimeInterval, lastErrorLine: String?) {
+        self.runTime = runTime
+        self.lastErrorLine = lastErrorLine
     }
 }
 

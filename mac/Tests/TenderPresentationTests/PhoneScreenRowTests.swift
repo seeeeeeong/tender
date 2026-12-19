@@ -30,6 +30,14 @@ final class PhoneScreenRowTests: XCTestCase {
         XCTAssertEqual(row.action, .unavailable)
     }
 
+    func testMirroringDisablesRowWithReason() {
+        let row = PhoneScreenRow(state: .blockedByMirroring)
+
+        XCTAssertEqual(row.title, "Show Phone Screen")
+        XCTAssertEqual(row.detail, "Unavailable while mirroring")
+        XCTAssertEqual(row.action, .unavailable)
+    }
+
     func testCheckingIsDisabledWithoutHint() {
         let row = PhoneScreenRow(state: .checking)
 

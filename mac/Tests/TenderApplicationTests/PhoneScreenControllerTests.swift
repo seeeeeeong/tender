@@ -48,14 +48,98 @@ final class PhoneScreenControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .showing(fold))
     }
 
-    func testShowWithoutMainDisplayLeavesPlacementToScrcpy() async {
+    func testShowWithoutDisplaysLeavesPlacementToScrcpy() async {
         let screen = FakePhoneScreen(phones: [fold])
-        let controller = PhoneScreenController(screen: screen, mainDisplay: FakeMainDisplay(nil))
+        let controller = makeController(screen, displays: [])
         await controller.refresh()
 
         controller.show(fold)
 
         XCTAssertNil(screen.started.first?.frame)
+    }
+
+    func testNeverPlacesWindowOnTenderDisplayEvenWhenItIsPrimary() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let primaryViewer = DisplayArea(
+            id: TestDisplays.viewerID,
+            frame: ScreenRect(x: 0, y: 0, width: 1224, height: 924),
+            visibleFrame: ScreenRect(x: 0, y: 24, width: 1224, height: 900),
+            isMain: true
+        )
+        let builtIn = DisplayArea(
+            id: TestDisplays.mainID,
+            frame: ScreenRect(x: -1512, y: 0, width: 1512, height: 982),
+            visibleFrame: ScreenRect(x: -1512, y: 0, width: 1512, height: 982),
+            isMain: false
+        )
+        let controller = makeController(screen, displays: [primaryViewer, builtIn], tender: TestDisplays.viewerID)
+        await controller.refresh()
+
+        controller.show(fold)
+
+        XCTAssertEqual(screen.started.first?.frame, ScreenRect(x: -1448, y: 64, width: 1384, height: 854))
+    }
+
+    func testOnlyTenderDisplayLeavesPlacementToScrcpy() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let controller = makeController(screen, displays: [TestDisplays.viewer], tender: TestDisplays.viewerID)
+        await controller.refresh()
+
+        controller.show(fold)
+
+        XCTAssertNil(screen.started.first?.frame)
+    }
+
+    func testMirroringBlocksShowing() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let controller = makeController(screen)
+        controller.setMirroring(true)
+
+        await controller.refresh()
+        controller.show(fold)
+
+        XCTAssertEqual(controller.state, .blockedByMirroring)
+        XCTAssertTrue(screen.started.isEmpty)
+
+        controller.setMirroring(false)
+        XCTAssertEqual(controller.state, .ready([fold]))
+    }
+
+    func testSwitchingToMirrorStopsShowingScreen() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let controller = makeController(screen)
+        await controller.refresh()
+        controller.show(fold)
+
+        controller.setMirroring(true)
+
+        XCTAssertEqual(screen.stops, 1)
+        XCTAssertEqual(controller.state, .blockedByMirroring)
+    }
+
+    func testEarlyExitShowsLastErrorLineUntilNextAttempt() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let controller = makeController(screen)
+        await controller.refresh()
+        controller.show(fold)
+
+        screen.exit(PhoneScreenExit(runTime: 1.2, lastErrorLine: "ERROR: Device is unauthorized"))
+        XCTAssertEqual(controller.problem, "ERROR: Device is unauthorized")
+        XCTAssertEqual(controller.state, .ready([fold]))
+
+        controller.show(fold)
+        XCTAssertNil(controller.problem)
+    }
+
+    func testLateExitDoesNotReportError() async {
+        let screen = FakePhoneScreen(phones: [fold])
+        let controller = makeController(screen)
+        await controller.refresh()
+        controller.show(fold)
+
+        screen.exit(PhoneScreenExit(runTime: 600, lastErrorLine: "INFO: Device disconnected"))
+
+        XCTAssertNil(controller.problem)
     }
 
     func testShowIsIgnoredBeforeRefreshOrWhileShowing() async {
@@ -135,8 +219,12 @@ final class PhoneScreenControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .scrcpyMissing)
     }
 
-    private func makeController(_ screen: FakePhoneScreen) -> PhoneScreenController {
-        PhoneScreenController(screen: screen, mainDisplay: FakeMainDisplay())
+    private func makeController(
+        _ screen: FakePhoneScreen,
+        displays: [DisplayArea] = [TestDisplays.main, TestDisplays.viewer],
+        tender: DisplayID? = nil
+    ) -> PhoneScreenController {
+        PhoneScreenController(screen: screen, layout: FakeDisplayLayout(areas: displays)) { tender }
     }
 }
 
@@ -153,7 +241,7 @@ private final class FakePhoneScreen: PhoneScreenPort {
     private(set) var stops = 0
     private(set) var deviceQueries = 0
     private(set) var isRunning = false
-    private var onExit: (@MainActor () -> Void)?
+    private var onExit: (@MainActor (PhoneScreenExit) -> Void)?
 
     init(availability: PhoneScreenAvailability = .available, phones: [AttachedPhone] = []) {
         availabilityResult = availability
@@ -169,7 +257,7 @@ private final class FakePhoneScreen: PhoneScreenPort {
         return phones
     }
 
-    func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor () -> Void) throws {
+    func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor (PhoneScreenExit) -> Void) throws {
         if let startFailure {
             throw startFailure
         }
@@ -184,8 +272,8 @@ private final class FakePhoneScreen: PhoneScreenPort {
         onExit = nil
     }
 
-    func exit() {
+    func exit(_ exit: PhoneScreenExit = PhoneScreenExit(runTime: 60, lastErrorLine: nil)) {
         isRunning = false
-        onExit?()
+        onExit?(exit)
     }
 }

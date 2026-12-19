@@ -116,7 +116,7 @@ public protocol PhoneScreenPort: AnyObject {
     var isRunning: Bool { get }
     func availability() -> PhoneScreenAvailability
     func attachedPhones() async -> [AttachedPhone]
-    func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor () -> Void) throws
+    func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor (PhoneScreenExit) -> Void) throws
     func stop()
 }
 

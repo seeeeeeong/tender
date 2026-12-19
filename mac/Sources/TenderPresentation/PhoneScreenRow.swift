@@ -32,6 +32,10 @@ public struct PhoneScreenRow: Equatable {
             title = "adb is not installed"
             detail = Self.adbInstallCommand
             action = .copy(command: Self.adbInstallCommand)
+        case .blockedByMirroring:
+            title = "Show Phone Screen"
+            detail = "Unavailable while mirroring"
+            action = .unavailable
         case let .ready(phones):
             title = "Show Phone Screen"
             switch phones.count {

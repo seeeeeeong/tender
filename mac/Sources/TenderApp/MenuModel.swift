@@ -180,6 +180,7 @@ final class MenuModel {
         state = coordinator.state
         preferences = coordinator.preferences
         recentEndpoints = coordinator.recentEndpoints.endpoints
+        phoneScreen.setMirroring(coordinator.isMirroring)
     }
 
     private func syncWithPhoneScreen() {

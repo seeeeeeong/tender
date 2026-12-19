@@ -5,6 +5,7 @@ public enum PhoneScreenState: Equatable, Sendable {
     case checking
     case scrcpyMissing
     case adbMissing
+    case blockedByMirroring
     case ready([AttachedPhone])
     case showing(AttachedPhone)
 }
@@ -13,6 +14,7 @@ public enum PhoneScreenState: Equatable, Sendable {
 public final class PhoneScreenController {
     public static let windowTitle = "Phone"
     public static let windowInset: Double = 64
+    public static let earlyExitWindow: TimeInterval = 5
 
     public private(set) var state: PhoneScreenState = .checking {
         didSet {
@@ -33,29 +35,46 @@ public final class PhoneScreenController {
     public var onChange: (() -> Void)?
 
     private let screen: PhoneScreenPort
-    private let mainDisplay: MainDisplayPort
+    private let layout: DisplayLayoutPort
+    private let tenderDisplay: () -> DisplayID?
     private var phones: [AttachedPhone] = []
+    private var isMirroring = false
 
-    public init(screen: PhoneScreenPort, mainDisplay: MainDisplayPort) {
+    public init(screen: PhoneScreenPort, layout: DisplayLayoutPort, tenderDisplay: @escaping () -> DisplayID?) {
         self.screen = screen
-        self.mainDisplay = mainDisplay
+        self.layout = layout
+        self.tenderDisplay = tenderDisplay
     }
 
     public func refresh() async {
         switch screen.availability() {
         case .scrcpyMissing:
-            stopIfShowing()
+            stopIfRunning()
             state = .scrcpyMissing
         case .adbMissing:
-            stopIfShowing()
+            stopIfRunning()
             state = .adbMissing
         case .available:
             let attached = await screen.attachedPhones()
             phones = attached
-            if case .showing = state {
-                return
-            }
-            state = .ready(attached)
+            settle()
+        }
+    }
+
+    public func setMirroring(_ mirroring: Bool) {
+        guard mirroring != isMirroring else {
+            return
+        }
+        isMirroring = mirroring
+        if mirroring {
+            stopIfRunning()
+            problem = nil
+        }
+        switch state {
+        case .ready, .showing, .blockedByMirroring:
+            settle(replacingShowing: mirroring)
+        case .checking, .scrcpyMissing, .adbMissing:
+            break
         }
     }
 
@@ -63,12 +82,12 @@ public final class PhoneScreenController {
         guard case .ready = state else {
             return
         }
+        problem = nil
         let window = PhoneScreenWindow(serial: phone.serial, title: Self.windowTitle, frame: placement())
         do {
-            try screen.start(window) { [weak self] in
-                self?.screenClosed()
+            try screen.start(window) { [weak self] exit in
+                self?.screenClosed(exit)
             }
-            problem = nil
             state = .showing(phone)
         } catch {
             problem = "scrcpy could not start: \(error.localizedDescription)"
@@ -80,24 +99,37 @@ public final class PhoneScreenController {
             return
         }
         screen.stop()
-        state = .ready(phones)
+        settle(replacingShowing: true)
     }
 
-    private func stopIfShowing() {
+    private func settle(replacingShowing: Bool = false) {
+        if case .showing = state, !replacingShowing {
+            return
+        }
+        state = isMirroring ? .blockedByMirroring : .ready(phones)
+    }
+
+    private func stopIfRunning() {
         if screen.isRunning {
             screen.stop()
         }
     }
 
-    private func screenClosed() {
+    private func screenClosed(_ exit: PhoneScreenExit) {
         guard case .showing = state, !screen.isRunning else {
             return
         }
-        state = .ready(phones)
+        if exit.runTime < Self.earlyExitWindow, let line = exit.lastErrorLine {
+            problem = line
+        }
+        settle(replacingShowing: true)
     }
 
     private func placement() -> ScreenRect? {
-        guard let frame = mainDisplay.mainDisplay()?.frame else {
+        let displays = layout.displays()
+        let excluded = tenderDisplay()
+        let candidates = ([displays.main].compactMap { $0 } + displays).filter { $0.id != excluded }
+        guard let frame = candidates.first?.frame else {
             return nil
         }
         return ScreenRect(

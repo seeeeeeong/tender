@@ -16,6 +16,10 @@ extension ScrcpyError: LocalizedError {
 
 @MainActor
 public final class ScrcpyPhoneScreen: PhoneScreenPort {
+    public static let probeTimeout: TimeInterval = 3
+
+    private static let errorDrainNanoseconds: UInt64 = 100_000_000
+
     private static let toolDirectories = ["/opt/homebrew/bin", "/usr/local/bin"]
 
     private let environment: [String: String]
@@ -48,10 +52,11 @@ public final class ScrcpyPhoneScreen: PhoneScreenPort {
         guard let adb = adbPath() else {
             return []
         }
-        return AdbDevices.phones(from: await Self.output(of: adb, arguments: ["devices", "-l"]))
+        let output = await TimedProcess.output(of: adb, arguments: ["devices", "-l"], timeout: Self.probeTimeout)
+        return output.map(AdbDevices.phones(from:)) ?? []
     }
 
-    public func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor () -> Void) throws {
+    public func start(_ window: PhoneScreenWindow, onExit: @escaping @MainActor (PhoneScreenExit) -> Void) throws {
         guard let scrcpy = scrcpyPath() else {
             throw ScrcpyError.notInstalled
         }
@@ -62,14 +67,27 @@ public final class ScrcpyPhoneScreen: PhoneScreenPort {
         process.environment = ScrcpyArguments.environment(environment, adb: adbPath())
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        let errors = Pipe()
+        let lastError = ErrorTail()
+        process.standardError = errors
+        errors.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                lastError.append(chunk)
+            }
+        }
+        let startedAt = Date()
         process.terminationHandler = { [weak self] ended in
             Task { @MainActor in
+                try? await Task.sleep(nanoseconds: Self.errorDrainNanoseconds)
+                errors.fileHandleForReading.readabilityHandler = nil
                 guard let self, self.process === ended else {
                     return
                 }
                 self.process = nil
-                onExit()
+                onExit(PhoneScreenExit(runTime: Date().timeIntervalSince(startedAt), lastErrorLine: lastError.line))
             }
         }
         try process.run()
@@ -99,24 +117,26 @@ public final class ScrcpyPhoneScreen: PhoneScreenPort {
             FileManager.default.isExecutableFile(atPath: $0)
         }
     }
+}
 
-    private nonisolated static func output(of executable: String, arguments: [String]) async -> String {
-        await Task.detached {
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = arguments
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            do {
-                try process.run()
-            } catch {
-                return ""
-            }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(decoding: data, as: UTF8.self)
-        }.value
+final class ErrorTail: @unchecked Sendable {
+    private static let keptBytes = 4_096
+
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        data.append(chunk)
+        if data.count > Self.keptBytes {
+            data = data.suffix(Self.keptBytes)
+        }
+        lock.unlock()
+    }
+
+    var line: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return LastLine.of(String(decoding: data, as: UTF8.self))
     }
 }

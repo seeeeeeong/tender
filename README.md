@@ -80,7 +80,10 @@ An app signed ad hoc gets a new code signature with every build, so macOS may as
 
 - If scrcpy is missing the row says **scrcpy is not installed** with a button that copies `brew install scrcpy`; if adb is missing it offers `brew install --cask android-platform-tools`.
 - The phone has to be connected over USB with USB debugging on; otherwise the row says so. With several devices, the button becomes a menu of their serial numbers.
-- The window is titled `Phone` and is placed on the Mac's main display (`--window-x`, `--window-y`, `--window-height` inside its frame), never on the Tender display, where a mirror of the phone would show itself without end.
+- The window is titled `Phone` and is placed on the Mac's main display (`--window-x`, `--window-y`, `--window-height` inside its frame), or on the first other display when the Tender display is the main one; never on the Tender display, where a mirror of the phone would show itself without end.
+- While streaming in Mirror mode the row says **Unavailable while mirroring** for the same reason, and switching to Mirror closes a scrcpy window that is open.
+- `adb devices` gets 3 seconds; a probe that takes longer is killed and counts as no device.
+- If scrcpy quits on its own within 5 seconds (for example while the phone still asks to allow USB debugging), the row shows scrcpy's last error line until the next attempt.
 - **Hide Phone Screen** and quitting Tender stop scrcpy. If the scrcpy window is closed or the phone is unplugged, the row returns to **Show Phone Screen**.
 
 ## Stream to the phone from the command line

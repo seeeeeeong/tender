@@ -1,3 +1,4 @@
+import Foundation
 import TenderDomain
 import XCTest
 @testable import TenderAdapters
@@ -78,5 +79,35 @@ final class PhoneScreenToolTests: XCTestCase {
             "/other/scrcpy"
         )
         XCTAssertNil(ToolLocator.locate("scrcpy", preferring: [], searchPath: nil, isExecutable: executables.contains))
+    }
+
+    func testLastLineSkipsBlankAndTrailingLines() {
+        XCTAssertEqual(
+            LastLine.of("INFO: scrcpy 3.1\nERROR: Device is unauthorized\n  \n"),
+            "ERROR: Device is unauthorized"
+        )
+        XCTAssertEqual(LastLine.of("partial line without newline"), "partial line without newline")
+        XCTAssertNil(LastLine.of("\n \n"))
+    }
+
+    func testTimedProcessReturnsOutput() async {
+        let output = await TimedProcess.output(of: "/bin/echo", arguments: ["List of devices attached"], timeout: 3)
+
+        XCTAssertEqual(output, "List of devices attached\n")
+    }
+
+    func testTimedProcessKillsOnTimeout() async {
+        let started = Date()
+
+        let output = await TimedProcess.output(of: "/bin/sleep", arguments: ["10"], timeout: 0.2)
+
+        XCTAssertNil(output)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
+    func testTimedProcessMissingExecutableGivesNothing() async {
+        let output = await TimedProcess.output(of: "/nonexistent/adb", arguments: [], timeout: 1)
+
+        XCTAssertNil(output)
     }
 }

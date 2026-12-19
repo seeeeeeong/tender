@@ -53,7 +53,9 @@ public final class TenderAssembly: ViewerSessionFactory, ViewerLinkFactory {
     }
 
     public func makePhoneScreen() -> PhoneScreenController {
-        PhoneScreenController(screen: ScrcpyPhoneScreen(), mainDisplay: CGMainDisplayAdapter())
+        PhoneScreenController(screen: ScrcpyPhoneScreen(), layout: ScreenDisplayLayout()) { [windows] in
+            windows.viewerDisplay
+        }
     }
 
     public func makeConnector() -> PhoneConnector {
