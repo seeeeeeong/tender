@@ -2,6 +2,7 @@ package dev.seeeeeeong.tender.application
 
 import dev.seeeeeeong.tender.domain.CursorAction
 import dev.seeeeeeong.tender.domain.InputEvent
+import dev.seeeeeeong.tender.domain.NavigationDirection
 import dev.seeeeeeong.tender.domain.ViewPoint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -25,6 +26,14 @@ class TrackpadInterpreterTest {
             tapTimeoutMillis = 200,
             tapDragWindowMillis = 250,
             coalesceIntervalMillis = 8,
+            flickRule = FlickRule(
+                minTravelDp = 80f,
+                minHorizontalRatio = 2.5f,
+                minSpeedDpPerSecond = 600f,
+                speedWindowMillis = 100,
+                horizontalHoldMillis = 250,
+                horizontalHoldVerticalDp = 24f,
+            ),
         )
     }
 
@@ -229,6 +238,70 @@ class TrackpadInterpreterTest {
             listOf<InputEvent>(InputEvent.CursorScroll(0, 20), InputEvent.CursorScroll(-10, 0)),
             sink.events,
         )
+    }
+
+    private fun twoFingerSwipe(stepMillis: Long, vararg centroidXs: Float) {
+        touch(TouchAction.DOWN, 0, 150f to 300f, 250f to 300f)
+        centroidXs.forEachIndexed { index, x ->
+            touch(TouchAction.MOVE, stepMillis * (index + 1), x - 50f to 300f, x + 50f to 300f)
+        }
+        val liftMillis = stepMillis * (centroidXs.size + 1)
+        touch(TouchAction.MOVE, liftMillis, centroidXs.last() + 50f to 300f)
+        touch(TouchAction.UP, liftMillis, centroidXs.last() + 50f to 300f)
+    }
+
+    @Test
+    fun quickTwoFingerFlickRightSendsBack() {
+        twoFingerSwipe(20, 260f, 320f, 380f, 440f)
+        assertEquals(listOf<InputEvent>(InputEvent.Navigate(NavigationDirection.BACK)), sink.events)
+    }
+
+    @Test
+    fun quickTwoFingerFlickLeftSendsForward() {
+        twoFingerSwipe(20, 140f, 80f, 20f, -40f)
+        assertEquals(listOf<InputEvent>(InputEvent.Navigate(NavigationDirection.FORWARD)), sink.events)
+    }
+
+    @Test
+    fun flickIsSentAfterPendingVerticalScroll() {
+        touch(TouchAction.DOWN, 0, 150f to 300f, 250f to 300f)
+        touch(TouchAction.MOVE, 20, 230f to 310f, 330f to 310f)
+        touch(TouchAction.MOVE, 25, 330f to 312f, 430f to 312f)
+        touch(TouchAction.MOVE, 40, 430f to 312f)
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.CursorScroll(0, 20),
+                InputEvent.CursorScroll(0, 4),
+                InputEvent.Navigate(NavigationDirection.BACK),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun slowHorizontalScrollIsReleasedAfterTheHoldBudget() {
+        touch(TouchAction.DOWN, 0, 150f to 300f, 250f to 300f)
+        touch(TouchAction.MOVE, 100, 170f to 300f, 270f to 300f)
+        touch(TouchAction.MOVE, 200, 190f to 300f, 290f to 300f)
+        clock.advanceBy(200)
+        assertTrue(sink.events.isEmpty())
+        touch(TouchAction.MOVE, 350, 210f to 300f, 310f to 300f)
+        clock.advanceBy(100)
+        touch(TouchAction.MOVE, 400, 230f to 300f, 330f to 300f)
+        touch(TouchAction.MOVE, 410, 330f to 300f)
+        assertEquals(
+            listOf<InputEvent>(InputEvent.CursorScroll(120, 0), InputEvent.CursorScroll(40, 0)),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun shortHorizontalScrollIsSentOnLift() {
+        touch(TouchAction.DOWN, 0, 150f to 300f, 250f to 300f)
+        touch(TouchAction.MOVE, 20, 170f to 300f, 270f to 300f)
+        assertTrue(sink.events.isEmpty())
+        touch(TouchAction.MOVE, 200, 270f to 300f)
+        assertEquals(listOf<InputEvent>(InputEvent.CursorScroll(40, 0)), sink.events)
     }
 
     @Test

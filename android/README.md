@@ -7,8 +7,8 @@ Receiver app that turns a Galaxy phone into an extended display for the Mac. It 
 | Module | Kind | Role |
 |---|---|---|
 | `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder, `PhoneHandshake`, `SecureChannel` (AES-256-GCM), HKDF-SHA256 and HMAC-SHA256 over `javax.crypto` |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `StreamZoom`, `PixelBounds`, `Posture`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store, trackpad setting and clock ports |
-| `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `TrackpadInterpreter`, `TrackpadMode` and `ViewerLayout`, `KeyboardInput` |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `NavigationDirection`, `StreamViewport`, `StreamZoom`, `PixelBounds`, `Posture`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store, trackpad setting and clock ports |
+| `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `TrackpadInterpreter`, `FlickRule`, `TrackpadMode` and `ViewerLayout`, `KeyboardInput` |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
 | `adapters:transport` | Android library | TCP server on port 7420 with the phone side of the handshake and sealed framing, low latency Wi-Fi lock |
 | `adapters:pairing` | Android library | `KeystorePairingStore` (pairing records encrypted with an Android Keystore AES key), `PreferencesDeviceIdentity` |
@@ -75,18 +75,19 @@ and connect the Mac to `127.0.0.1:7420`.
 - When a Mac disconnects the server keeps listening, the decoder is released, and the app returns to the waiting screen. When the app comes back from the background the surface is recreated at the same letterboxed rect, and the decoder restarts on it with the last stream size and asks for a keyframe.
 - Every frame released to the surface is echoed to the Mac as `FRAME_RENDERED` with its `presentationTimeMicros`, so the Mac can measure latency.
 - The phone sends `KEYFRAME_REQUEST` when the decoder starts or restarts (including when the surface comes back), when a non-key frame arrives while it waits for a keyframe, and when it drops frames (more than 4 queued, or a frame larger than the input buffer). Requests are throttled to one per second; a request inside the window is deferred to the end of the window, not lost.
-- Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED`, `KEYFRAME_REQUEST` and all input messages (including `POINTER_DELTA`, `CURSOR_BUTTON` and `CURSOR_SCROLL`) are never dropped.
+- Outgoing messages go through a per-connection writer thread, so a slow socket never blocks the decoder. `FRAME_RENDERED` is dropped when 32 messages are already queued; `HELLO`, `SCREEN_CHANGED`, `KEYFRAME_REQUEST` and all input messages (including `POINTER_DELTA`, `CURSOR_BUTTON`, `CURSOR_SCROLL` and `NAVIGATE`) are never dropped.
 
 ### Input
 
-Input is sent only while streaming. Touches on the stream are recognized as gestures on the phone and sent as `POINTER` and `SCROLL`:
+Input is sent only while streaming. Touches on the stream are recognized as gestures on the phone and sent as `POINTER`, `SCROLL` and `NAVIGATE`:
 
 | Gesture | Sent |
 |---|---|
 | Tap | `MOVE`, `PRIMARY_DOWN`, `PRIMARY_UP` at the touch down point |
 | One finger drag past the touch slop | `MOVE` and `PRIMARY_DOWN` at the start point, `MOVE`s, `PRIMARY_UP` at the lift point |
 | Long press (500 ms without leaving the slop) | `SECONDARY_CLICK` at the touch down point; the rest of that touch is ignored |
-| Two finger drag at 1x | `SCROLL` steps with the movement of the finger centroid in stream pixels, including the travel inside the slop; no clicks |
+| Two finger drag at 1x | `SCROLL` steps with the movement of the finger centroid in stream pixels, including the travel inside the slop; no clicks. Horizontal steps are held back as described in [Flicks](#flicks) |
+| Quick horizontal two finger flick at 1x | `NAVIGATE` `BACK` when flicked toward the right, `FORWARD` toward the left; no `SCROLL` for the horizontal travel |
 | Two finger pinch | Nothing; zooms the phone's view between 1x and 4x around the pinch point |
 | Two finger drag while zoomed | Nothing; pans the zoomed view |
 | Two finger double tap | Nothing; resets the zoom to 1x |
@@ -126,7 +127,8 @@ When the phone is half open like a laptop (a `FoldingFeature` in the `HALF_OPENE
 | Tap, then touch again within 250 ms and move | The button stays down: `POINTER_DELTA`s, then `PRIMARY_UP` on lift |
 | Double tap | `PRIMARY_DOWN`, `PRIMARY_UP`, `PRIMARY_DOWN`, `PRIMARY_UP`; the Mac derives the double click |
 | Two finger tap (at most 200 ms from the first touch, inside the slop) | `SECONDARY_CLICK` |
-| Two finger move past the touch slop | `CURSOR_SCROLL` with the travel of the finger centroid |
+| Two finger move past the touch slop | `CURSOR_SCROLL` with the travel of the finger centroid; horizontal travel is held back as described in [Flicks](#flicks) |
+| Quick horizontal two finger flick | `NAVIGATE` `BACK` toward the right, `FORWARD` toward the left |
 | Second finger while the button is down, touch cancelled, mode turned off | `PRIMARY_UP` |
 
 - Deltas are coalesced to at most one message per 8 ms. Fractional quarter dp carry over to the next message, and travel beyond the 16 bit range of `POINTER_DELTA` is sent in the following messages, so no travel is lost.
@@ -139,6 +141,16 @@ The keyboard button in the bottom right corner (shown only while streaming) show
 - Backspace (`deleteSurroundingText` or `KEYCODE_DEL`) is sent as `BACKSPACE`, a forward delete as `FORWARD_DELETE`, and the IME action as `ENTER`.
 - Tab, Escape, arrows, Enter, Backspace and Forward Delete from the soft keyboard or a hardware keyboard are sent as `KEY_INPUT` with Shift, Ctrl, Alt (option) and Meta (command) mapped from the meta state. Other printable hardware keys are sent as text unless Ctrl or Meta is held. Back and volume keys stay with Android.
 - The window uses `adjustNothing`, so showing the keyboard never resizes the stream or sends `SCREEN_CHANGED`.
+
+### Flicks
+
+A two finger scroll on the stream (not a pinch, not a pan while zoomed) or on the trackpad can end as a back or forward flick, like on a Mac trackpad. `FlickRule` decides it for both, from the travel of the finger centroid in dp:
+
+- When the scroll ends (fewer than two fingers left), it is a flick if the horizontal travel is at least 80 dp, at least 2.5 times the vertical travel, and the average horizontal speed over the last 100 ms before the lift is at least 600 dp/s. Fingers that stop before lifting are not a flick. Toward the right sends `NAVIGATE` `BACK`, toward the left `FORWARD`.
+- To keep a flick from scrolling the page sideways first, horizontal scroll travel is held back from the moment the scroll passes the slop. Vertical travel is sent at once as usual.
+- The hold ends, and the gesture becomes a plain scroll that can no longer be a flick, when 250 ms have passed since the scroll started, or when the vertical travel reaches 24 dp while the gesture is not mostly horizontal (less than 2.5 times the vertical travel). The held travel is then sent in one step and the rest follows normally, so a slow horizontal drag scrolls sideways after a short delay.
+- If the gesture ends while still held and is not a flick, the held travel is sent as a scroll on lift. A flick drops it, and on the trackpad any pending vertical travel is flushed before `NAVIGATE`.
+- The thresholds are `FlickRule` constructor parameters, set in `ViewerComposition`.
 
 ### Pairing and discovery
 

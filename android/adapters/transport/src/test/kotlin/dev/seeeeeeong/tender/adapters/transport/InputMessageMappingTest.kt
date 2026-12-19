@@ -4,6 +4,7 @@ import dev.seeeeeeong.tender.domain.CursorAction
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyModifiers
 import dev.seeeeeeong.tender.domain.KeyboardKey
+import dev.seeeeeeong.tender.domain.NavigationDirection
 import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.StreamPoint
 import dev.seeeeeeong.tender.protocol.Message
@@ -63,6 +64,14 @@ class InputMessageMappingTest {
     @Test
     fun mapsCursorScrollWithSignedDeltas() {
         assertEquals(Message.CursorScroll(0, -80), InputEvent.CursorScroll(0, -80).toMessage())
+    }
+
+    @Test
+    fun mapsNavigationDirectionsToWireCodes() {
+        assertEquals(
+            listOf(1, 2),
+            NavigationDirection.entries.map { direction -> (InputEvent.Navigate(direction).toMessage() as Message.Navigate).direction },
+        )
     }
 
     @Test

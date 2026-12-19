@@ -47,6 +47,8 @@ class MessageDecoderTest {
             Message.PointerDelta(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()),
             Message.CursorButton(Message.CursorButton.ACTION_SECONDARY_CLICK),
             Message.CursorScroll(Int.MIN_VALUE, Int.MAX_VALUE),
+            Message.Navigate(Message.Navigate.DIRECTION_BACK),
+            Message.Navigate(Message.Navigate.DIRECTION_FORWARD),
         )
         val bytes = messages.map(MessageEncoder::encode).reduce(ByteArray::plus)
         val decoder = MessageDecoder()
@@ -71,7 +73,9 @@ class MessageDecoderTest {
         val shortDelta = byteArrayOf(Wire.TYPE_POINTER_DELTA.toByte(), 0, 0, 0, 2, 0, 0)
         val longButton = byteArrayOf(Wire.TYPE_CURSOR_BUTTON.toByte(), 0, 0, 0, 2, 1, 0)
         val shortScroll = byteArrayOf(Wire.TYPE_CURSOR_SCROLL.toByte(), 0, 0, 0, 4, 0, 0, 0, 0)
-        listOf(shortDelta, longButton, shortScroll).forEach { bytes ->
+        val emptyNavigate = byteArrayOf(Wire.TYPE_NAVIGATE.toByte(), 0, 0, 0, 0)
+        val longNavigate = byteArrayOf(Wire.TYPE_NAVIGATE.toByte(), 0, 0, 0, 2, 1, 0)
+        listOf(shortDelta, longButton, shortScroll, emptyNavigate, longNavigate).forEach { bytes ->
             assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
         }
     }

@@ -27,6 +27,7 @@ object Wire {
     const val TYPE_POINTER_DELTA: Int = 0x0B
     const val TYPE_CURSOR_BUTTON: Int = 0x0C
     const val TYPE_CURSOR_SCROLL: Int = 0x0D
+    const val TYPE_NAVIGATE: Int = 0x0E
     const val TYPE_STREAM_START: Int = 0x10
     const val TYPE_VIDEO_FRAME: Int = 0x11
     const val TYPE_AUTH_HELLO: Int = 0x20

@@ -6,6 +6,7 @@ import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyModifiers
 import dev.seeeeeeong.tender.domain.KeyboardKey
 import dev.seeeeeeong.tender.domain.MacLinkEvents
+import dev.seeeeeeong.tender.domain.NavigationDirection
 import dev.seeeeeeong.tender.domain.NetworkAddress
 import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.ScreenSize
@@ -30,6 +31,7 @@ internal fun MacLinkEvents.dispatch(message: Message) {
         is Message.PointerDelta,
         is Message.CursorButton,
         is Message.CursorScroll,
+        is Message.Navigate,
         is Message.AuthHello,
         is Message.AuthChallenge,
         is Message.AuthProof,
@@ -56,6 +58,7 @@ internal fun InputEvent.toMessage(): Message = when (this) {
     is InputEvent.PointerDelta -> Message.PointerDelta(quarterDpX, quarterDpY)
     is InputEvent.CursorButton -> Message.CursorButton(action.wireCode)
     is InputEvent.CursorScroll -> Message.CursorScroll(quarterDpX, quarterDpY)
+    is InputEvent.Navigate -> Message.Navigate(direction.wireCode)
 }
 
 private val PointerAction.wireCode: Int
@@ -71,6 +74,12 @@ private val CursorAction.wireCode: Int
         CursorAction.PRIMARY_DOWN -> Message.CursorButton.ACTION_PRIMARY_DOWN
         CursorAction.PRIMARY_UP -> Message.CursorButton.ACTION_PRIMARY_UP
         CursorAction.SECONDARY_CLICK -> Message.CursorButton.ACTION_SECONDARY_CLICK
+    }
+
+private val NavigationDirection.wireCode: Int
+    get() = when (this) {
+        NavigationDirection.BACK -> Message.Navigate.DIRECTION_BACK
+        NavigationDirection.FORWARD -> Message.Navigate.DIRECTION_FORWARD
     }
 
 private val KeyboardKey.wireCode: Int

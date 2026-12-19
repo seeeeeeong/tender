@@ -86,6 +86,15 @@ sealed interface Message {
         val deltaY: Int,
     ) : Message
 
+    data class Navigate(
+        val direction: Int,
+    ) : Message {
+        companion object {
+            const val DIRECTION_BACK: Int = 1
+            const val DIRECTION_FORWARD: Int = 2
+        }
+    }
+
     data class StreamStart(
         val widthPixels: Int,
         val heightPixels: Int,

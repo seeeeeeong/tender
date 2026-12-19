@@ -15,6 +15,7 @@ class TrackpadInterpreter(
     private val tapTimeoutMillis: Long,
     private val tapDragWindowMillis: Long,
     private val coalesceIntervalMillis: Long,
+    private val flickRule: FlickRule,
 ) {
     private sealed interface Gesture {
         data object Idle : Gesture
@@ -28,7 +29,8 @@ class TrackpadInterpreter(
         class TwoFingers(var centroid: ViewPoint, var pointerCount: Int, val startTimeMillis: Long) : Gesture {
             var heldX = 0f
             var heldY = 0f
-            var scrolling = false
+            var flick: FlickTracker? = null
+            var heldScrollX = 0f
         }
 
         class TapHeld(val liftTimeMillis: Long) : Gesture {
@@ -140,23 +142,50 @@ class TrackpadInterpreter(
         val deltaX = centroid.x - twoFingers.centroid.x
         val deltaY = centroid.y - twoFingers.centroid.y
         twoFingers.centroid = centroid
-        if (twoFingers.scrolling) {
-            addTravel(TravelKind.SCROLL, deltaX, deltaY)
+        val flick = twoFingers.flick
+        if (flick != null) {
+            scroll(twoFingers, flick, sample.eventTimeMillis, deltaX, deltaY)
             return
         }
         twoFingers.heldX += deltaX
         twoFingers.heldY += deltaY
         if (exceedsSlop(twoFingers.heldX, twoFingers.heldY)) {
-            twoFingers.scrolling = true
-            addTravel(TravelKind.SCROLL, twoFingers.heldX, twoFingers.heldY)
+            val started = flickRule.track(sample.eventTimeMillis)
+            twoFingers.flick = started
+            scroll(twoFingers, started, sample.eventTimeMillis, twoFingers.heldX, twoFingers.heldY)
+        }
+    }
+
+    private fun scroll(twoFingers: Gesture.TwoFingers, flick: FlickTracker, timeMillis: Long, deltaX: Float, deltaY: Float) {
+        flick.add(timeMillis, deltaX / pixelsPerDp, deltaY / pixelsPerDp)
+        if (flick.holdsHorizontal) {
+            twoFingers.heldScrollX += deltaX
+            addTravel(TravelKind.SCROLL, 0f, deltaY)
+        } else {
+            val releasedX = twoFingers.heldScrollX + deltaX
+            twoFingers.heldScrollX = 0f
+            addTravel(TravelKind.SCROLL, releasedX, deltaY)
         }
     }
 
     private fun endTwoFingers(twoFingers: Gesture.TwoFingers, eventTimeMillis: Long) {
-        if (!twoFingers.scrolling && eventTimeMillis - twoFingers.startTimeMillis <= tapTimeoutMillis) {
-            button(CursorAction.SECONDARY_CLICK)
+        val flick = twoFingers.flick
+        when {
+            flick != null -> endScroll(twoFingers, flick, eventTimeMillis)
+            eventTimeMillis - twoFingers.startTimeMillis <= tapTimeoutMillis -> button(CursorAction.SECONDARY_CLICK)
         }
         gesture = Gesture.Consumed
+    }
+
+    private fun endScroll(twoFingers: Gesture.TwoFingers, flick: FlickTracker, eventTimeMillis: Long) {
+        val direction = flick.finish(eventTimeMillis)
+        if (direction != null) {
+            flush()
+            sink.send(InputEvent.Navigate(direction))
+        } else if (twoFingers.heldScrollX != 0f) {
+            addTravel(TravelKind.SCROLL, twoFingers.heldScrollX, 0f)
+        }
+        twoFingers.heldScrollX = 0f
     }
 
     private fun finish(sample: TouchSample) {

@@ -35,6 +35,7 @@ class ProtocolVectorsTest {
         "pointer_delta.hex" to Message.PointerDelta(deltaX = -10, deltaY = 40),
         "cursor_button.hex" to Message.CursorButton(action = Message.CursorButton.ACTION_PRIMARY_DOWN),
         "cursor_scroll.hex" to Message.CursorScroll(deltaX = 0, deltaY = -80),
+        "navigate.hex" to Message.Navigate(direction = Message.Navigate.DIRECTION_BACK),
         "auth_hello.hex" to Message.AuthHello(
             protocolVersion = 2,
             macId = HandshakeVector.macId,

@@ -128,6 +128,7 @@ class ViewerActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        composition.gestures.updateDensity(resources.displayMetrics.density)
         composition.trackpad.updateDensity(resources.displayMetrics.density)
     }
 

@@ -1,6 +1,7 @@
 package dev.seeeeeeong.tender.application
 
 import dev.seeeeeeong.tender.domain.InputEvent
+import dev.seeeeeeong.tender.domain.NavigationDirection
 import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.StreamFormat
 import dev.seeeeeeong.tender.domain.StreamPoint
@@ -35,6 +36,15 @@ class TouchGestureInterpreterTest {
             twoFingerTapTimeoutMillis = 250,
             doubleTapWindowMillis = 300,
             maxZoomScale = 4f,
+            pixelsPerDp = 1f,
+            flickRule = FlickRule(
+                minTravelDp = 80f,
+                minHorizontalRatio = 2.5f,
+                minSpeedDpPerSecond = 600f,
+                speedWindowMillis = 100,
+                horizontalHoldMillis = 250,
+                horizontalHoldVerticalDp = 24f,
+            ),
         )
         interpreter.updateViewport(viewport)
     }
@@ -285,6 +295,78 @@ class TouchGestureInterpreterTest {
             ),
             sink.events,
         )
+    }
+
+    private fun twoFingerSwipe(startMillis: Long, stepMillis: Long, vararg centroidXs: Float) {
+        touch(TouchAction.DOWN, startMillis, 450f to 500f)
+        touch(TouchAction.MOVE, startMillis, 450f to 500f, 550f to 500f)
+        centroidXs.forEachIndexed { index, x ->
+            touch(TouchAction.MOVE, startMillis + stepMillis * (index + 1), x - 50f to 500f, x + 50f to 500f)
+        }
+        val liftMillis = startMillis + stepMillis * (centroidXs.size + 1)
+        touch(TouchAction.MOVE, liftMillis, centroidXs.last() + 50f to 500f)
+        touch(TouchAction.UP, liftMillis, centroidXs.last() + 50f to 500f)
+    }
+
+    @Test
+    fun quickFlickRightSendsBackWithoutScrolling() {
+        twoFingerSwipe(0, 15, 520f, 560f, 600f, 640f)
+        assertEquals(listOf<InputEvent>(InputEvent.Navigate(NavigationDirection.BACK)), sink.events)
+    }
+
+    @Test
+    fun quickFlickLeftSendsForward() {
+        twoFingerSwipe(0, 15, 480f, 440f, 400f, 360f)
+        assertEquals(listOf<InputEvent>(InputEvent.Navigate(NavigationDirection.FORWARD)), sink.events)
+    }
+
+    @Test
+    fun shortHorizontalScrollIsHeldUntilLift() {
+        touch(TouchAction.DOWN, 0, 450f to 500f, 550f to 500f)
+        touch(TouchAction.MOVE, 20, 470f to 500f, 570f to 500f)
+        touch(TouchAction.MOVE, 40, 490f to 500f, 590f to 500f)
+        assertTrue(sink.events.isEmpty())
+        touch(TouchAction.MOVE, 300, 590f to 500f)
+        assertEquals(listOf<InputEvent>(InputEvent.Scroll(at(540f, 500f), 80, 0)), sink.events)
+    }
+
+    @Test
+    fun slowHorizontalDragScrollsOnceTheHoldBudgetPasses() {
+        touch(TouchAction.DOWN, 0, 450f to 500f, 550f to 500f)
+        touch(TouchAction.MOVE, 100, 470f to 500f, 570f to 500f)
+        touch(TouchAction.MOVE, 200, 490f to 500f, 590f to 500f)
+        assertTrue(sink.events.isEmpty())
+        touch(TouchAction.MOVE, 350, 510f to 500f, 610f to 500f)
+        touch(TouchAction.MOVE, 400, 530f to 500f, 630f to 500f)
+        touch(TouchAction.MOVE, 410, 630f to 500f)
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.Scroll(at(560f, 500f), 120, 0),
+                InputEvent.Scroll(at(580f, 500f), 40, 0),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun verticalScrollIsNotDelayedWhileHorizontalTravelIsHeld() {
+        touch(TouchAction.DOWN, 0, 450f to 500f, 550f to 500f)
+        touch(TouchAction.MOVE, 10, 470f to 505f, 570f to 505f)
+        touch(TouchAction.MOVE, 20, 500f to 510f, 600f to 510f)
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.Scroll(at(520f, 505f), 0, 5),
+                InputEvent.Scroll(at(550f, 510f), 0, 5),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun quickHorizontalPanWhileZoomedIsNotAFlick() {
+        pinchOutAroundCenter()
+        twoFingerSwipe(100, 15, 520f, 560f, 600f, 640f)
+        assertTrue(sink.events.isEmpty())
     }
 
     private fun pinchOutAroundCenter() {

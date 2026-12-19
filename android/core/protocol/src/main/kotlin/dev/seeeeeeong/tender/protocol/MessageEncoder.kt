@@ -66,6 +66,9 @@ object MessageEncoder {
             putInt(message.deltaX)
             putInt(message.deltaY)
         }
+        is Message.Navigate -> frame(Wire.TYPE_NAVIGATE, 1) {
+            put(message.direction.toByte())
+        }
         is Message.StreamStart -> frame(Wire.TYPE_STREAM_START, 8) {
             putInt(message.widthPixels)
             putInt(message.heightPixels)

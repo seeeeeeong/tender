@@ -24,11 +24,15 @@ sealed interface InputEvent {
     data class CursorButton(val action: CursorAction) : InputEvent
 
     data class CursorScroll(val quarterDpX: Int, val quarterDpY: Int) : InputEvent
+
+    data class Navigate(val direction: NavigationDirection) : InputEvent
 }
 
 enum class PointerAction { MOVE, PRIMARY_DOWN, PRIMARY_UP, SECONDARY_CLICK }
 
 enum class CursorAction { PRIMARY_DOWN, PRIMARY_UP, SECONDARY_CLICK }
+
+enum class NavigationDirection { BACK, FORWARD }
 
 enum class KeyboardKey { BACKSPACE, ENTER, TAB, ESCAPE, LEFT, RIGHT, UP, DOWN, FORWARD_DELETE }
 

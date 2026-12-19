@@ -42,6 +42,9 @@ internal object PayloadParser {
         Wire.TYPE_CURSOR_SCROLL -> payload.requireLength(type, 8) {
             Message.CursorScroll(deltaX = int, deltaY = int)
         }
+        Wire.TYPE_NAVIGATE -> payload.requireLength(type, 1) {
+            Message.Navigate(direction = unsignedByte())
+        }
         Wire.TYPE_STREAM_START -> payload.requireLength(type, 8) {
             Message.StreamStart(widthPixels = int, heightPixels = int)
         }

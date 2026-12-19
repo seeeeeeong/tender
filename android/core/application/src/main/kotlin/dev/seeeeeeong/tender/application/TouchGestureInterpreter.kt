@@ -20,6 +20,8 @@ class TouchGestureInterpreter(
     private val twoFingerTapTimeoutMillis: Long,
     private val doubleTapWindowMillis: Long,
     private val maxZoomScale: Float,
+    pixelsPerDp: Float,
+    private val flickRule: FlickRule,
 ) {
     private sealed interface Gesture {
         data object Idle : Gesture
@@ -32,7 +34,8 @@ class TouchGestureInterpreter(
 
         class TwoFingers(val centroid: ViewPoint, val spread: Float, val pointerCount: Int, val startTimeMillis: Long) : Gesture
 
-        class Scrolling(var centroid: ViewPoint, var pointerCount: Int) : Gesture {
+        class Scrolling(var centroid: ViewPoint, var pointerCount: Int, val flick: FlickTracker) : Gesture {
+            var heldX = 0f
             var remainderX = 0f
             var remainderY = 0f
         }
@@ -45,6 +48,7 @@ class TouchGestureInterpreter(
     }
 
     private val lock = Any()
+    private var pixelsPerDp = pixelsPerDp
     private var viewport: StreamViewport? = null
     private var zoom: StreamZoom = StreamZoom.NONE
     private var gesture: Gesture = Gesture.Idle
@@ -57,6 +61,12 @@ class TouchGestureInterpreter(
             viewport = newViewport
             if (gesture is Gesture.Panning || gesture is Gesture.Pinching) gesture = Gesture.Consumed
             applyZoom(StreamZoom.NONE)
+        }
+    }
+
+    fun updateDensity(newPixelsPerDp: Float) {
+        synchronized(lock) {
+            pixelsPerDp = newPixelsPerDp
         }
     }
 
@@ -155,7 +165,11 @@ class TouchGestureInterpreter(
                     gesture = panning
                     movePanning(panning, sample, base)
                 } else {
-                    val scrolling = Gesture.Scrolling(pending.centroid, pending.pointerCount)
+                    val scrolling = Gesture.Scrolling(
+                        pending.centroid,
+                        pending.pointerCount,
+                        flickRule.track(sample.eventTimeMillis),
+                    )
                     gesture = scrolling
                     moveScrolling(scrolling, sample, base.zoomed(zoom))
                 }
@@ -167,6 +181,7 @@ class TouchGestureInterpreter(
         val centroid = ViewPoint.centroid(sample.pointers)
         if (sample.pointerCount != scrolling.pointerCount) {
             if (sample.pointerCount < TWO_FINGERS) {
+                endScrolling(scrolling, sample.eventTimeMillis, current)
                 gesture = Gesture.Consumed
             } else {
                 scrolling.centroid = centroid
@@ -174,14 +189,38 @@ class TouchGestureInterpreter(
             }
             return
         }
-        val deltaX = current.streamPixelsX(centroid.x - scrolling.centroid.x) + scrolling.remainderX
-        val deltaY = current.streamPixelsY(centroid.y - scrolling.centroid.y) + scrolling.remainderY
+        val viewDeltaX = centroid.x - scrolling.centroid.x
+        val viewDeltaY = centroid.y - scrolling.centroid.y
+        scrolling.centroid = centroid
+        scrolling.flick.add(sample.eventTimeMillis, viewDeltaX / pixelsPerDp, viewDeltaY / pixelsPerDp)
+        if (scrolling.flick.holdsHorizontal) {
+            scrolling.heldX += viewDeltaX
+            scrollBy(scrolling, 0f, viewDeltaY, current)
+        } else {
+            val releasedX = scrolling.heldX + viewDeltaX
+            scrolling.heldX = 0f
+            scrollBy(scrolling, releasedX, viewDeltaY, current)
+        }
+    }
+
+    private fun endScrolling(scrolling: Gesture.Scrolling, eventTimeMillis: Long, current: StreamViewport) {
+        val direction = scrolling.flick.finish(eventTimeMillis)
+        if (direction != null) {
+            sink.send(InputEvent.Navigate(direction))
+        } else {
+            scrollBy(scrolling, scrolling.heldX, 0f, current)
+        }
+        scrolling.heldX = 0f
+    }
+
+    private fun scrollBy(scrolling: Gesture.Scrolling, viewDeltaX: Float, viewDeltaY: Float, current: StreamViewport) {
+        val deltaX = current.streamPixelsX(viewDeltaX) + scrolling.remainderX
+        val deltaY = current.streamPixelsY(viewDeltaY) + scrolling.remainderY
         val stepX = deltaX.toInt()
         val stepY = deltaY.toInt()
         scrolling.remainderX = deltaX - stepX
         scrolling.remainderY = deltaY - stepY
-        scrolling.centroid = centroid
-        if (stepX != 0 || stepY != 0) sink.send(InputEvent.Scroll(current.normalize(centroid), stepX, stepY))
+        if (stepX != 0 || stepY != 0) sink.send(InputEvent.Scroll(current.normalize(scrolling.centroid), stepX, stepY))
     }
 
     private fun movePanning(panning: Gesture.Panning, sample: TouchSample, base: StreamViewport) {
@@ -232,7 +271,8 @@ class TouchGestureInterpreter(
                 pointer(PointerAction.PRIMARY_UP, active.last)
             }
             is Gesture.TwoFingers -> endTwoFingers(active, sample.eventTimeMillis)
-            is Gesture.Scrolling, is Gesture.Panning, is Gesture.Pinching, Gesture.Idle, Gesture.Consumed -> Unit
+            is Gesture.Scrolling -> endScrolling(active, sample.eventTimeMillis, current)
+            is Gesture.Panning, is Gesture.Pinching, Gesture.Idle, Gesture.Consumed -> Unit
         }
         gesture = Gesture.Idle
     }

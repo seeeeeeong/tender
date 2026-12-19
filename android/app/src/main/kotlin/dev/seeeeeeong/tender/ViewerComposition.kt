@@ -11,6 +11,7 @@ import dev.seeeeeeong.tender.adapters.pairing.PreferencesDeviceIdentity
 import dev.seeeeeeong.tender.adapters.posture.PreferencesTrackpadSetting
 import dev.seeeeeeong.tender.adapters.transport.LowLatencyWifiLock
 import dev.seeeeeeong.tender.adapters.transport.TcpMacLink
+import dev.seeeeeeong.tender.application.FlickRule
 import dev.seeeeeeong.tender.application.InputSink
 import dev.seeeeeeong.tender.application.KeyboardInput
 import dev.seeeeeeong.tender.application.PairingRegistry
@@ -45,6 +46,15 @@ class ViewerComposition(
     )
     private val input = InputSink(session::sendInput)
     private val touchSlopPixels = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val pixelsPerDp = context.resources.displayMetrics.density
+    private val flickRule = FlickRule(
+        minTravelDp = FLICK_MIN_TRAVEL_DP,
+        minHorizontalRatio = FLICK_MIN_HORIZONTAL_RATIO,
+        minSpeedDpPerSecond = FLICK_MIN_SPEED_DP_PER_SECOND,
+        speedWindowMillis = FLICK_SPEED_WINDOW_MILLIS,
+        horizontalHoldMillis = FLICK_HORIZONTAL_HOLD_MILLIS,
+        horizontalHoldVerticalDp = FLICK_HORIZONTAL_HOLD_VERTICAL_DP,
+    )
     val gestures = TouchGestureInterpreter(
         clock = clock,
         sink = input,
@@ -55,16 +65,19 @@ class ViewerComposition(
         twoFingerTapTimeoutMillis = TWO_FINGER_TAP_TIMEOUT_MILLIS,
         doubleTapWindowMillis = ViewConfiguration.getDoubleTapTimeout().toLong(),
         maxZoomScale = MAX_ZOOM_SCALE,
+        pixelsPerDp = pixelsPerDp,
+        flickRule = flickRule,
     )
     val trackpadMode = TrackpadMode(PreferencesTrackpadSetting(context))
     val trackpad = TrackpadInterpreter(
         clock = clock,
         sink = input,
-        pixelsPerDp = context.resources.displayMetrics.density,
-        touchSlopDp = touchSlopPixels / context.resources.displayMetrics.density,
+        pixelsPerDp = pixelsPerDp,
+        touchSlopDp = touchSlopPixels / pixelsPerDp,
         tapTimeoutMillis = TAP_TIMEOUT_MILLIS,
         tapDragWindowMillis = TAP_DRAG_WINDOW_MILLIS,
         coalesceIntervalMillis = POINTER_COALESCE_INTERVAL_MILLIS,
+        flickRule = flickRule,
     )
     val keyboard = KeyboardInput(input)
     val keys = KeyEventForwarder(keyboard)
@@ -121,6 +134,12 @@ class ViewerComposition(
         private const val TAP_TIMEOUT_MILLIS = 200L
         private const val TAP_DRAG_WINDOW_MILLIS = 250L
         private const val POINTER_COALESCE_INTERVAL_MILLIS = 8L
+        private const val FLICK_MIN_TRAVEL_DP = 80f
+        private const val FLICK_MIN_HORIZONTAL_RATIO = 2.5f
+        private const val FLICK_MIN_SPEED_DP_PER_SECOND = 600f
+        private const val FLICK_SPEED_WINDOW_MILLIS = 100L
+        private const val FLICK_HORIZONTAL_HOLD_MILLIS = 250L
+        private const val FLICK_HORIZONTAL_HOLD_VERTICAL_DP = 24f
         private const val PAIRINGS_FILE = "pairings.bin"
     }
 }
