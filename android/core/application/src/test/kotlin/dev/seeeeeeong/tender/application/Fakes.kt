@@ -13,6 +13,7 @@ import dev.seeeeeeong.tender.domain.PairingStorePort
 import dev.seeeeeeong.tender.domain.ScheduledTask
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
+import dev.seeeeeeong.tender.domain.StreamZoom
 import dev.seeeeeeong.tender.domain.TrackpadSettingPort
 
 class FakeMacLink : MacLinkPort {
@@ -158,5 +159,13 @@ class FakeTrackpadSetting(var stored: Boolean) : TrackpadSettingPort {
 
     override fun setEnabled(enabled: Boolean) {
         stored = enabled
+    }
+}
+
+class RecordingZoomListener : ZoomListener {
+    val zooms = mutableListOf<StreamZoom>()
+
+    override fun onZoomChanged(zoom: StreamZoom) {
+        zooms += zoom
     }
 }

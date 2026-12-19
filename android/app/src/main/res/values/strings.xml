@@ -29,4 +29,6 @@
     <string name="trackpad_hint">Trackpad</string>
     <string name="trackpad_toggle">Trackpad</string>
     <string name="trackpad_toggle_description">Turn the trackpad on or off</string>
+    <string name="zoom_reset">1x</string>
+    <string name="zoom_reset_description">Reset zoom</string>
 </resources>

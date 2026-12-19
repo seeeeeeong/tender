@@ -7,14 +7,14 @@ Receiver app that turns a Galaxy phone into an extended display for the Mac. It 
 | Module | Kind | Role |
 |---|---|---|
 | `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder, `PhoneHandshake`, `SecureChannel` (AES-256-GCM), HKDF-SHA256 and HMAC-SHA256 over `javax.crypto` |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `PixelBounds`, `Posture`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store, trackpad setting and clock ports |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `StreamZoom`, `PixelBounds`, `Posture`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store, trackpad setting and clock ports |
 | `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `TrackpadInterpreter`, `TrackpadMode` and `ViewerLayout`, `KeyboardInput` |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
 | `adapters:transport` | Android library | TCP server on port 7420 with the phone side of the handshake and sealed framing, low latency Wi-Fi lock |
 | `adapters:pairing` | Android library | `KeystorePairingStore` (pairing records encrypted with an Android Keystore AES key), `PreferencesDeviceIdentity` |
 | `adapters:network` | Android library | `LocalAddresses`, `AddressWatcher` (connectivity callbacks plus a 5 s poll), `NsdAdvertiser` |
 | `adapters:posture` | Android library | `WindowPostureWatcher` (Jetpack WindowManager folding features as a `Posture`), `PreferencesTrackpadSetting` |
-| `app` | Android app | `ViewerActivity`, `SplitFrame` (stream above the hinge, trackpad below), `StreamFrame` (letterboxed `SurfaceView`), `TrackpadPane`, `StatusContent` and `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
+| `app` | Android app | `ViewerActivity`, `SplitFrame` (stream above the hinge, trackpad below), `StreamFrame` (letterboxed, zoomable `SurfaceView`), `TrackpadPane`, `StatusContent` and `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
 
 Dependencies point inward: `app` to adapters and application, adapters to domain (transport and network also to protocol), application to domain.
 
@@ -86,13 +86,29 @@ Input is sent only while streaming. Touches on the stream are recognized as gest
 | Tap | `MOVE`, `PRIMARY_DOWN`, `PRIMARY_UP` at the touch down point |
 | One finger drag past the touch slop | `MOVE` and `PRIMARY_DOWN` at the start point, `MOVE`s, `PRIMARY_UP` at the lift point |
 | Long press (500 ms without leaving the slop) | `SECONDARY_CLICK` at the touch down point; the rest of that touch is ignored |
-| Two finger drag | `SCROLL` steps with the movement of the finger centroid in stream pixels; no clicks |
-| Second finger during a drag | `PRIMARY_UP`, then scrolling |
+| Two finger drag at 1x | `SCROLL` steps with the movement of the finger centroid in stream pixels, including the travel inside the slop; no clicks |
+| Two finger pinch | Nothing; zooms the phone's view between 1x and 4x around the pinch point |
+| Two finger drag while zoomed | Nothing; pans the zoomed view |
+| Two finger double tap | Nothing; resets the zoom to 1x |
+| Second finger during a drag | `PRIMARY_UP`, then the two finger gesture |
 | Touch cancelled by the system | `PRIMARY_UP` if a drag was active |
 
 - The touch slop is the platform's scaled touch slop. A long press fires from a timer, or from the next touch sample's timestamp if that arrives first.
-- View pixels map to `0..65535` through `StreamViewport.fitting`. Touches anywhere in the stream area count, and points in the black bars are clamped to the nearest content edge. Scroll deltas are converted with the content scale and keep their fractional remainder between steps.
+- View pixels map to `0..65535` through `StreamViewport.fitting`, composed with the current `StreamZoom`. Touches anywhere in the stream area count, and points in the black bars are clamped to the nearest content edge. Scroll deltas are converted with the content scale and keep their fractional remainder between steps.
 - Lifting fingers until one is left ends a scroll; the remaining finger does nothing until it lifts.
+
+### Zoom
+
+Zoom is local to the phone: nothing about it is sent to the Mac, and the Mac keeps streaming the same frames.
+
+- A two finger gesture stays undecided until either the finger distance changes by more than the pinch slop (twice the touch slop) or the finger centroid travels past the touch slop. A distance change first makes it a pinch for the rest of the gesture; centroid travel first makes it a scroll at 1x or a pan while zoomed.
+- A pinch scales the view by the ratio of the finger distance to its distance when the gesture started, between 1x and 4x, and keeps the stream point that was under the fingers under their centroid, so moving the fingers while pinching also pans.
+- Pans and pinches are clamped so the zoomed content always covers the stream area on an axis where it is larger than the area, and stays centered on an axis where it still fits (a letterboxed stream at low zoom).
+- While zoomed, taps, drags and long presses go to the Mac as usual, mapped through the zoom, so the click lands under the finger.
+- Two finger taps (fingers lifted within 250 ms, inside both slops) twice within the double tap timeout reset the zoom. While zoomed a "1x" chip at the top of the screen does the same. The reset is animated for 160 ms.
+- The zoom resets when the stream area changes size (fold, unfold, rotation, trackpad mode on or off), when the stream format changes, on every `STREAM_START`, and when streaming ends.
+- Only the stream area zooms; the trackpad is unaffected.
+- The `SurfaceView` is laid out at the zoomed content rect inside `StreamFrame`, so its surface may extend past the stream area. The decoder keeps rendering the same buffers and the compositor scales them to the new rect, with no extra copy. Outside the stream area the window is opaque, which hides the part of the surface that extends past it.
 - The stream area asks for system gesture exclusion over its whole area so edge drags reach the Mac. Android honors at most 200 dp per edge.
 
 ### Trackpad mode

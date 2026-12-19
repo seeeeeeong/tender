@@ -6,13 +6,20 @@ import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.ScheduledTask
 import dev.seeeeeeong.tender.domain.StreamPoint
 import dev.seeeeeeong.tender.domain.StreamViewport
+import dev.seeeeeeong.tender.domain.StreamZoom
 import dev.seeeeeeong.tender.domain.ViewPoint
+import kotlin.math.abs
 
 class TouchGestureInterpreter(
     private val clock: ClockPort,
     private val sink: InputSink,
+    private val zoomListener: ZoomListener,
     private val touchSlopPixels: Float,
+    private val pinchSlopPixels: Float,
     private val longPressTimeoutMillis: Long,
+    private val twoFingerTapTimeoutMillis: Long,
+    private val doubleTapWindowMillis: Long,
+    private val maxZoomScale: Float,
 ) {
     private sealed interface Gesture {
         data object Idle : Gesture
@@ -23,43 +30,60 @@ class TouchGestureInterpreter(
 
         class Dragging(var last: StreamPoint) : Gesture
 
+        class TwoFingers(val centroid: ViewPoint, val spread: Float, val pointerCount: Int, val startTimeMillis: Long) : Gesture
+
         class Scrolling(var centroid: ViewPoint, var pointerCount: Int) : Gesture {
             var remainderX = 0f
             var remainderY = 0f
         }
+
+        class Panning(var centroid: ViewPoint, var pointerCount: Int) : Gesture
+
+        class Pinching(val focus: ViewPoint, val spread: Float, val pointerCount: Int, val startZoom: StreamZoom) : Gesture
 
         data object Consumed : Gesture
     }
 
     private val lock = Any()
     private var viewport: StreamViewport? = null
+    private var zoom: StreamZoom = StreamZoom.NONE
     private var gesture: Gesture = Gesture.Idle
+    private var lastTwoFingerTapMillis: Long? = null
 
     fun updateViewport(newViewport: StreamViewport?) {
         synchronized(lock) {
             if (newViewport == null) abandonGesture()
+            if (newViewport == viewport) return
             viewport = newViewport
+            if (gesture is Gesture.Panning || gesture is Gesture.Pinching) gesture = Gesture.Consumed
+            applyZoom(StreamZoom.NONE)
+        }
+    }
+
+    fun resetZoom() {
+        synchronized(lock) {
+            applyZoom(StreamZoom.NONE)
         }
     }
 
     fun onTouch(sample: TouchSample) {
         synchronized(lock) {
-            val current = viewport ?: return
+            val base = viewport ?: return
             when (sample.action) {
                 TouchAction.DOWN -> {
                     cancelGesture()
                     begin(sample)
                 }
-                TouchAction.MOVE -> move(sample, current)
-                TouchAction.UP -> finish(sample, current)
+                TouchAction.MOVE -> move(sample, base)
+                TouchAction.UP -> finish(sample, base.zoomed(zoom))
                 TouchAction.CANCEL -> cancelGesture()
             }
         }
     }
 
     private fun begin(sample: TouchSample) {
-        if (sample.pointerCount >= SCROLL_POINTER_COUNT) {
-            startScrolling(sample)
+        if (sample.pointerCount >= TWO_FINGERS) {
+            startTwoFingers(sample, sample.eventTimeMillis)
             return
         }
         val pressed = Gesture.Pressed(sample.pointers.first(), sample.eventTimeMillis)
@@ -67,20 +91,24 @@ class TouchGestureInterpreter(
         pressed.longPressCheck = clock.schedule(longPressTimeoutMillis) { onLongPressTimeout(pressed) }
     }
 
-    private fun move(sample: TouchSample, current: StreamViewport) {
+    private fun move(sample: TouchSample, base: StreamViewport) {
+        val current = base.zoomed(zoom)
         when (val active = gesture) {
             is Gesture.Pressed -> movePressed(active, sample, current)
             is Gesture.Dragging -> moveDragging(active, sample, current)
+            is Gesture.TwoFingers -> moveTwoFingers(active, sample, base)
             is Gesture.Scrolling -> moveScrolling(active, sample, current)
+            is Gesture.Panning -> movePanning(active, sample, base)
+            is Gesture.Pinching -> movePinching(active, sample, base)
             Gesture.Idle, Gesture.Consumed -> Unit
         }
     }
 
     private fun movePressed(pressed: Gesture.Pressed, sample: TouchSample, current: StreamViewport) {
         when {
-            sample.pointerCount >= SCROLL_POINTER_COUNT -> {
+            sample.pointerCount >= TWO_FINGERS -> {
                 pressed.longPressCheck?.cancel()
-                startScrolling(sample)
+                startTwoFingers(sample, sample.eventTimeMillis)
             }
             isLongPress(pressed, sample.eventTimeMillis) -> longPress(pressed, current)
             sample.pointers.first().distanceTo(pressed.start) > touchSlopPixels -> {
@@ -96,18 +124,49 @@ class TouchGestureInterpreter(
     }
 
     private fun moveDragging(dragging: Gesture.Dragging, sample: TouchSample, current: StreamViewport) {
-        if (sample.pointerCount >= SCROLL_POINTER_COUNT) {
+        if (sample.pointerCount >= TWO_FINGERS) {
             pointer(PointerAction.PRIMARY_UP, dragging.last)
-            startScrolling(sample)
+            startTwoFingers(sample, sample.eventTimeMillis)
             return
         }
         dragTo(dragging, current.normalize(sample.pointers.first()))
     }
 
+    private fun moveTwoFingers(pending: Gesture.TwoFingers, sample: TouchSample, base: StreamViewport) {
+        if (sample.pointerCount != pending.pointerCount) {
+            if (sample.pointerCount < TWO_FINGERS) {
+                endTwoFingers(pending, sample.eventTimeMillis)
+            } else {
+                startTwoFingers(sample, pending.startTimeMillis)
+            }
+            return
+        }
+        val centroid = ViewPoint.centroid(sample.pointers)
+        val spread = ViewPoint.spread(sample.pointers)
+        when {
+            abs(spread - pending.spread) > pinchSlopPixels -> {
+                val pinching = Gesture.Pinching(pending.centroid, pending.spread, pending.pointerCount, zoom)
+                gesture = pinching
+                movePinching(pinching, sample, base)
+            }
+            centroid.distanceTo(pending.centroid) > touchSlopPixels -> {
+                if (zoom.isZoomed) {
+                    val panning = Gesture.Panning(pending.centroid, pending.pointerCount)
+                    gesture = panning
+                    movePanning(panning, sample, base)
+                } else {
+                    val scrolling = Gesture.Scrolling(pending.centroid, pending.pointerCount)
+                    gesture = scrolling
+                    moveScrolling(scrolling, sample, base.zoomed(zoom))
+                }
+            }
+        }
+    }
+
     private fun moveScrolling(scrolling: Gesture.Scrolling, sample: TouchSample, current: StreamViewport) {
         val centroid = ViewPoint.centroid(sample.pointers)
         if (sample.pointerCount != scrolling.pointerCount) {
-            if (sample.pointerCount < SCROLL_POINTER_COUNT) {
+            if (sample.pointerCount < TWO_FINGERS) {
                 gesture = Gesture.Consumed
             } else {
                 scrolling.centroid = centroid
@@ -123,6 +182,36 @@ class TouchGestureInterpreter(
         scrolling.remainderY = deltaY - stepY
         scrolling.centroid = centroid
         if (stepX != 0 || stepY != 0) sink.send(InputEvent.Scroll(current.normalize(centroid), stepX, stepY))
+    }
+
+    private fun movePanning(panning: Gesture.Panning, sample: TouchSample, base: StreamViewport) {
+        val centroid = ViewPoint.centroid(sample.pointers)
+        if (sample.pointerCount != panning.pointerCount) {
+            if (sample.pointerCount < TWO_FINGERS) {
+                gesture = Gesture.Consumed
+            } else {
+                panning.centroid = centroid
+                panning.pointerCount = sample.pointerCount
+            }
+            return
+        }
+        applyZoom(base.confine(zoom.panned(centroid.x - panning.centroid.x, centroid.y - panning.centroid.y)))
+        panning.centroid = centroid
+    }
+
+    private fun movePinching(pinching: Gesture.Pinching, sample: TouchSample, base: StreamViewport) {
+        if (sample.pointerCount != pinching.pointerCount) {
+            gesture = if (sample.pointerCount < TWO_FINGERS) {
+                Gesture.Consumed
+            } else {
+                Gesture.Pinching(ViewPoint.centroid(sample.pointers), ViewPoint.spread(sample.pointers), sample.pointerCount, zoom)
+            }
+            return
+        }
+        if (pinching.spread <= 0f) return
+        val factor = ViewPoint.spread(sample.pointers) / pinching.spread
+        val focus = ViewPoint.centroid(sample.pointers)
+        applyZoom(base.confine(pinching.startZoom.pinched(pinching.focus, focus, factor, maxZoomScale)))
     }
 
     private fun finish(sample: TouchSample, current: StreamViewport) {
@@ -142,7 +231,8 @@ class TouchGestureInterpreter(
                 dragTo(active, current.normalize(sample.pointers.first()))
                 pointer(PointerAction.PRIMARY_UP, active.last)
             }
-            is Gesture.Scrolling, Gesture.Idle, Gesture.Consumed -> Unit
+            is Gesture.TwoFingers -> endTwoFingers(active, sample.eventTimeMillis)
+            is Gesture.Scrolling, is Gesture.Panning, is Gesture.Pinching, Gesture.Idle, Gesture.Consumed -> Unit
         }
         gesture = Gesture.Idle
     }
@@ -158,8 +248,31 @@ class TouchGestureInterpreter(
         gesture = Gesture.Idle
     }
 
-    private fun startScrolling(sample: TouchSample) {
-        gesture = Gesture.Scrolling(ViewPoint.centroid(sample.pointers), sample.pointerCount)
+    private fun startTwoFingers(sample: TouchSample, startTimeMillis: Long) {
+        gesture = Gesture.TwoFingers(
+            ViewPoint.centroid(sample.pointers),
+            ViewPoint.spread(sample.pointers),
+            sample.pointerCount,
+            startTimeMillis,
+        )
+    }
+
+    private fun endTwoFingers(pending: Gesture.TwoFingers, eventTimeMillis: Long) {
+        gesture = Gesture.Consumed
+        if (eventTimeMillis - pending.startTimeMillis > twoFingerTapTimeoutMillis) return
+        val previousTap = lastTwoFingerTapMillis
+        if (previousTap != null && pending.startTimeMillis - previousTap <= doubleTapWindowMillis) {
+            lastTwoFingerTapMillis = null
+            applyZoom(StreamZoom.NONE)
+        } else {
+            lastTwoFingerTapMillis = eventTimeMillis
+        }
+    }
+
+    private fun applyZoom(newZoom: StreamZoom) {
+        if (newZoom == zoom) return
+        zoom = newZoom
+        zoomListener.onZoomChanged(newZoom)
     }
 
     private fun dragTo(dragging: Gesture.Dragging, point: StreamPoint) {
@@ -172,7 +285,7 @@ class TouchGestureInterpreter(
         synchronized(lock) {
             if (gesture !== pressed) return
             val current = viewport ?: return
-            longPress(pressed, current)
+            longPress(pressed, current.zoomed(zoom))
         }
     }
 
@@ -190,6 +303,6 @@ class TouchGestureInterpreter(
     }
 
     private companion object {
-        const val SCROLL_POINTER_COUNT = 2
+        const val TWO_FINGERS = 2
     }
 }

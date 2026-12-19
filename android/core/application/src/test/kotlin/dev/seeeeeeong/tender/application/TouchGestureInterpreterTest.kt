@@ -5,6 +5,7 @@ import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.StreamFormat
 import dev.seeeeeeong.tender.domain.StreamPoint
 import dev.seeeeeeong.tender.domain.StreamViewport
+import dev.seeeeeeong.tender.domain.StreamZoom
 import dev.seeeeeeong.tender.domain.ViewPoint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -16,13 +17,25 @@ class TouchGestureInterpreterTest {
 
     private lateinit var clock: FakeClock
     private lateinit var sink: RecordingInputSink
+    private lateinit var zooms: RecordingZoomListener
     private lateinit var interpreter: TouchGestureInterpreter
 
     @BeforeTest
     fun setUp() {
         clock = FakeClock()
         sink = RecordingInputSink()
-        interpreter = TouchGestureInterpreter(clock, sink, touchSlopPixels = 10f, longPressTimeoutMillis = 500)
+        zooms = RecordingZoomListener()
+        interpreter = TouchGestureInterpreter(
+            clock = clock,
+            sink = sink,
+            zoomListener = zooms,
+            touchSlopPixels = 10f,
+            pinchSlopPixels = 20f,
+            longPressTimeoutMillis = 500,
+            twoFingerTapTimeoutMillis = 250,
+            doubleTapWindowMillis = 300,
+            maxZoomScale = 4f,
+        )
         interpreter.updateViewport(viewport)
     }
 
@@ -131,13 +144,13 @@ class TouchGestureInterpreterTest {
     fun twoFingerDragScrollsByCentroidDeltaInStreamPixels() {
         touch(TouchAction.DOWN, 0, 100f to 100f)
         touch(TouchAction.MOVE, 10, 100f to 100f, 200f to 100f)
-        touch(TouchAction.MOVE, 20, 100f to 110f, 200f to 110f)
-        touch(TouchAction.MOVE, 30, 95f to 110f, 195f to 110f)
-        touch(TouchAction.UP, 40, 95f to 110f)
+        touch(TouchAction.MOVE, 20, 100f to 120f, 200f to 120f)
+        touch(TouchAction.MOVE, 30, 95f to 120f, 195f to 120f)
+        touch(TouchAction.UP, 40, 95f to 120f)
         assertEquals(
             listOf<InputEvent>(
-                InputEvent.Scroll(at(150f, 110f), 0, 10),
-                InputEvent.Scroll(at(145f, 110f), -10, 0),
+                InputEvent.Scroll(at(150f, 120f), 0, 20),
+                InputEvent.Scroll(at(145f, 120f), -10, 0),
             ),
             sink.events,
         )
@@ -150,10 +163,15 @@ class TouchGestureInterpreterTest {
         val halfScale = StreamViewport.filling(1000, 1000, StreamFormat(500, 500))
         interpreter.updateViewport(halfScale)
         touch(TouchAction.DOWN, 0, 100f to 100f, 200f to 100f)
-        touch(TouchAction.MOVE, 10, 100f to 101f, 200f to 101f)
-        assertTrue(sink.events.isEmpty())
-        touch(TouchAction.MOVE, 20, 100f to 102f, 200f to 102f)
-        assertEquals(listOf<InputEvent>(InputEvent.Scroll(halfScale.normalize(ViewPoint(150f, 102f)), 0, 1)), sink.events)
+        touch(TouchAction.MOVE, 10, 100f to 111f, 200f to 111f)
+        touch(TouchAction.MOVE, 20, 100f to 112f, 200f to 112f)
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.Scroll(halfScale.normalize(ViewPoint(150f, 111f)), 0, 5),
+                InputEvent.Scroll(halfScale.normalize(ViewPoint(150f, 112f)), 0, 1),
+            ),
+            sink.events,
+        )
     }
 
     @Test
@@ -175,6 +193,15 @@ class TouchGestureInterpreterTest {
     }
 
     @Test
+    fun scrollWaitsForTheCentroidToLeaveTheSlop() {
+        touch(TouchAction.DOWN, 0, 100f to 100f, 200f to 100f)
+        touch(TouchAction.MOVE, 10, 100f to 108f, 200f to 108f)
+        assertTrue(sink.events.isEmpty())
+        touch(TouchAction.MOVE, 20, 100f to 111f, 200f to 111f)
+        assertEquals(listOf<InputEvent>(InputEvent.Scroll(at(150f, 111f), 0, 11)), sink.events)
+    }
+
+    @Test
     fun liftingOneOfTwoFingersEndsScrollWithoutClicking() {
         touch(TouchAction.DOWN, 0, 100f to 100f)
         touch(TouchAction.MOVE, 10, 100f to 100f, 200f to 100f)
@@ -188,8 +215,15 @@ class TouchGestureInterpreterTest {
     fun changingFingerCountRebasesCentroid() {
         touch(TouchAction.DOWN, 0, 100f to 100f, 200f to 100f)
         touch(TouchAction.MOVE, 10, 100f to 100f, 200f to 100f, 300f to 400f)
-        touch(TouchAction.MOVE, 20, 100f to 103f, 200f to 103f, 300f to 403f)
-        assertEquals(listOf<InputEvent>(InputEvent.Scroll(at(200f, 203f), 0, 3)), sink.events)
+        touch(TouchAction.MOVE, 20, 100f to 112f, 200f to 112f, 300f to 412f)
+        touch(TouchAction.MOVE, 30, 100f to 115f, 200f to 115f, 300f to 415f)
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.Scroll(at(200f, 212f), 0, 12),
+                InputEvent.Scroll(at(200f, 215f), 0, 3),
+            ),
+            sink.events,
+        )
     }
 
     @Test
@@ -251,5 +285,173 @@ class TouchGestureInterpreterTest {
             ),
             sink.events,
         )
+    }
+
+    private fun pinchOutAroundCenter() {
+        touch(TouchAction.DOWN, 0, 400f to 500f)
+        touch(TouchAction.MOVE, 10, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, 20, 300f to 500f, 700f to 500f)
+        touch(TouchAction.MOVE, 30, 300f to 500f)
+        touch(TouchAction.UP, 40, 300f to 500f)
+    }
+
+    @Test
+    fun pinchZoomsAroundTheFocusAndSendsNothing() {
+        pinchOutAroundCenter()
+        assertEquals(listOf(StreamZoom(2f, -500f, -500f)), zooms.zooms)
+        assertTrue(sink.events.isEmpty())
+    }
+
+    @Test
+    fun pinchIsDecidedBeforeTheCentroidLeavesTheSlop() {
+        touch(TouchAction.DOWN, 0, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, 10, 390f to 505f, 610f to 505f)
+        assertTrue(zooms.zooms.isEmpty())
+        touch(TouchAction.MOVE, 20, 370f to 505f, 630f to 505f)
+        assertEquals(1.3f, zooms.zooms.single().scale, 0.001f)
+        touch(TouchAction.MOVE, 30, 370f to 545f, 630f to 545f)
+        assertTrue(sink.events.isEmpty())
+        assertEquals(2, zooms.zooms.size)
+    }
+
+    @Test
+    fun steadyFingerDistanceStaysAScroll() {
+        touch(TouchAction.DOWN, 0, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, 10, 400f to 530f, 610f to 530f)
+        touch(TouchAction.MOVE, 20, 380f to 560f, 620f to 560f)
+        assertTrue(zooms.zooms.isEmpty())
+        assertEquals(
+            listOf<InputEvent>(
+                InputEvent.Scroll(at(505f, 530f), 10, 30),
+                InputEvent.Scroll(at(500f, 560f), -10, 30),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun pinchIsClampedToTheMaximumScale() {
+        touch(TouchAction.DOWN, 0, 490f to 500f, 510f to 500f)
+        touch(TouchAction.MOVE, 10, 100f to 500f, 900f to 500f)
+        assertEquals(StreamZoom(4f, -1500f, -1500f), zooms.zooms.last())
+    }
+
+    @Test
+    fun pinchingBackInStopsAtUnitScale() {
+        pinchOutAroundCenter()
+        touch(TouchAction.DOWN, 100, 200f to 500f)
+        touch(TouchAction.MOVE, 110, 200f to 500f, 800f to 500f)
+        touch(TouchAction.MOVE, 120, 450f to 500f, 550f to 500f)
+        assertEquals(StreamZoom.NONE, zooms.zooms.last())
+    }
+
+    @Test
+    fun tapWhileZoomedClicksUnderTheFinger() {
+        pinchOutAroundCenter()
+        touch(TouchAction.DOWN, 100, 0f to 0f)
+        touch(TouchAction.UP, 150, 0f to 0f)
+        assertEquals(
+            listOf<InputEvent>(
+                pointer(PointerAction.MOVE, 250f, 250f),
+                pointer(PointerAction.PRIMARY_DOWN, 250f, 250f),
+                pointer(PointerAction.PRIMARY_UP, 250f, 250f),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun dragAndLongPressWhileZoomedMapThroughTheZoom() {
+        pinchOutAroundCenter()
+        touch(TouchAction.DOWN, 100, 100f to 100f)
+        touch(TouchAction.MOVE, 110, 200f to 100f)
+        touch(TouchAction.UP, 120, 200f to 100f)
+        touch(TouchAction.DOWN, 200, 600f to 800f)
+        clock.advanceBy(1000)
+        assertEquals(
+            listOf<InputEvent>(
+                pointer(PointerAction.MOVE, 300f, 300f),
+                pointer(PointerAction.PRIMARY_DOWN, 300f, 300f),
+                pointer(PointerAction.MOVE, 350f, 300f),
+                pointer(PointerAction.PRIMARY_UP, 350f, 300f),
+                pointer(PointerAction.SECONDARY_CLICK, 550f, 650f),
+            ),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun twoFingerDragWhileZoomedPansInsteadOfScrolling() {
+        pinchOutAroundCenter()
+        touch(TouchAction.DOWN, 100, 400f to 500f)
+        touch(TouchAction.MOVE, 110, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, 120, 460f to 460f, 660f to 460f)
+        assertEquals(StreamZoom(2f, -440f, -540f), zooms.zooms.last())
+        assertTrue(sink.events.isEmpty())
+    }
+
+    @Test
+    fun panIsClampedSoContentNeverLeavesTheScreen() {
+        pinchOutAroundCenter()
+        touch(TouchAction.DOWN, 100, 100f to 100f)
+        touch(TouchAction.MOVE, 110, 100f to 100f, 200f to 100f)
+        touch(TouchAction.MOVE, 120, 900f to 900f, 1000f to 900f)
+        assertEquals(StreamZoom(2f, 0f, 0f), zooms.zooms.last())
+        touch(TouchAction.MOVE, 130, -900f to -900f, -800f to -900f)
+        assertEquals(StreamZoom(2f, -1000f, -1000f), zooms.zooms.last())
+    }
+
+    private fun twoFingerTap(atMillis: Long) {
+        touch(TouchAction.DOWN, atMillis, 400f to 500f)
+        touch(TouchAction.MOVE, atMillis + 10, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, atMillis + 80, 600f to 500f)
+        touch(TouchAction.UP, atMillis + 90, 600f to 500f)
+    }
+
+    @Test
+    fun twoFingerDoubleTapResetsZoom() {
+        pinchOutAroundCenter()
+        twoFingerTap(1000)
+        assertTrue(zooms.zooms.last().isZoomed)
+        twoFingerTap(1200)
+        assertEquals(StreamZoom.NONE, zooms.zooms.last())
+        assertTrue(sink.events.isEmpty())
+    }
+
+    @Test
+    fun slowTwoFingerTapsKeepZoom() {
+        pinchOutAroundCenter()
+        twoFingerTap(1000)
+        twoFingerTap(1500)
+        assertTrue(zooms.zooms.last().isZoomed)
+    }
+
+    @Test
+    fun longTwoFingerHoldIsNotATap() {
+        pinchOutAroundCenter()
+        twoFingerTap(1000)
+        touch(TouchAction.DOWN, 1150, 400f to 500f)
+        touch(TouchAction.MOVE, 1160, 400f to 500f, 600f to 500f)
+        touch(TouchAction.MOVE, 1500, 600f to 500f)
+        assertTrue(zooms.zooms.last().isZoomed)
+    }
+
+    @Test
+    fun resetZoomRestoresUnitMapping() {
+        pinchOutAroundCenter()
+        interpreter.resetZoom()
+        assertEquals(StreamZoom.NONE, zooms.zooms.last())
+        touch(TouchAction.DOWN, 100, 0f to 0f)
+        touch(TouchAction.UP, 110, 0f to 0f)
+        assertEquals(pointer(PointerAction.PRIMARY_UP, 0f, 0f), sink.events.last())
+    }
+
+    @Test
+    fun streamSizeChangeResetsZoom() {
+        pinchOutAroundCenter()
+        interpreter.updateViewport(viewport)
+        assertEquals(1, zooms.zooms.size)
+        interpreter.updateViewport(StreamViewport.filling(1000, 600, StreamFormat(2000, 1000)))
+        assertEquals(StreamZoom.NONE, zooms.zooms.last())
     }
 }

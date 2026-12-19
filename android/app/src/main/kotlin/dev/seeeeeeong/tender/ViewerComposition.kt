@@ -19,6 +19,7 @@ import dev.seeeeeeong.tender.application.TrackpadInterpreter
 import dev.seeeeeeong.tender.application.TrackpadMode
 import dev.seeeeeeong.tender.application.ViewerSession
 import dev.seeeeeeong.tender.application.ViewerStateListener
+import dev.seeeeeeong.tender.application.ZoomListener
 import dev.seeeeeeong.tender.domain.NetworkAddress
 import dev.seeeeeeong.tender.domain.Pairing
 import java.io.File
@@ -26,6 +27,7 @@ import java.io.File
 class ViewerComposition(
     context: Context,
     stateListener: ViewerStateListener,
+    zoomListener: ZoomListener,
     private val onAddressesChanged: (List<NetworkAddress>) -> Unit,
 ) {
     private val deviceId = PreferencesDeviceIdentity(context).deviceId()
@@ -42,18 +44,24 @@ class ViewerComposition(
         deviceName = deviceName,
     )
     private val input = InputSink(session::sendInput)
+    private val touchSlopPixels = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     val gestures = TouchGestureInterpreter(
         clock = clock,
         sink = input,
-        touchSlopPixels = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+        zoomListener = zoomListener,
+        touchSlopPixels = touchSlopPixels,
+        pinchSlopPixels = touchSlopPixels * PINCH_SLOP_TOUCH_SLOPS,
         longPressTimeoutMillis = LONG_PRESS_TIMEOUT_MILLIS,
+        twoFingerTapTimeoutMillis = TWO_FINGER_TAP_TIMEOUT_MILLIS,
+        doubleTapWindowMillis = ViewConfiguration.getDoubleTapTimeout().toLong(),
+        maxZoomScale = MAX_ZOOM_SCALE,
     )
     val trackpadMode = TrackpadMode(PreferencesTrackpadSetting(context))
     val trackpad = TrackpadInterpreter(
         clock = clock,
         sink = input,
         pixelsPerDp = context.resources.displayMetrics.density,
-        touchSlopDp = ViewConfiguration.get(context).scaledTouchSlop / context.resources.displayMetrics.density,
+        touchSlopDp = touchSlopPixels / context.resources.displayMetrics.density,
         tapTimeoutMillis = TAP_TIMEOUT_MILLIS,
         tapDragWindowMillis = TAP_DRAG_WINDOW_MILLIS,
         coalesceIntervalMillis = POINTER_COALESCE_INTERVAL_MILLIS,
@@ -107,6 +115,9 @@ class ViewerComposition(
     companion object {
         const val PORT: Int = 7420
         private const val LONG_PRESS_TIMEOUT_MILLIS = 500L
+        private const val PINCH_SLOP_TOUCH_SLOPS = 2f
+        private const val TWO_FINGER_TAP_TIMEOUT_MILLIS = 250L
+        private const val MAX_ZOOM_SCALE = 4f
         private const val TAP_TIMEOUT_MILLIS = 200L
         private const val TAP_DRAG_WINDOW_MILLIS = 250L
         private const val POINTER_COALESCE_INTERVAL_MILLIS = 8L

@@ -11,6 +11,11 @@ data class ViewPoint(val x: Float, val y: Float) {
             require(points.isNotEmpty()) { "Centroid needs at least one point" }
             return ViewPoint(points.map(ViewPoint::x).average().toFloat(), points.map(ViewPoint::y).average().toFloat())
         }
+
+        fun spread(points: List<ViewPoint>): Float {
+            val center = centroid(points)
+            return 2f * points.map { it.distanceTo(center) }.average().toFloat()
+        }
     }
 }
 
