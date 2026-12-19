@@ -34,7 +34,7 @@ class MessageDecoder {
     private fun parsePayload(type: Int, payload: ByteBuffer): Message? = when (type) {
         Wire.TYPE_HELLO -> payload.requireLength(type, 13) {
             Message.Hello(
-                protocolVersion = get().toInt() and 0xFF,
+                protocolVersion = unsignedByte(),
                 widthPixels = int,
                 heightPixels = int,
                 densityDpi = int,
@@ -49,17 +49,33 @@ class MessageDecoder {
         Wire.TYPE_KEYFRAME_REQUEST -> payload.requireLength(type, 0) {
             Message.KeyframeRequest
         }
+        Wire.TYPE_POINTER -> payload.requireLength(type, 5) {
+            Message.Pointer(action = unsignedByte(), x = unsignedShort(), y = unsignedShort())
+        }
+        Wire.TYPE_SCROLL -> payload.requireLength(type, 12) {
+            Message.Scroll(x = unsignedShort(), y = unsignedShort(), deltaX = int, deltaY = int)
+        }
+        Wire.TYPE_TEXT_INPUT -> Message.TextInput(
+            String(payload.array(), payload.arrayOffset() + payload.position(), payload.remaining(), Charsets.UTF_8),
+        )
+        Wire.TYPE_KEY_INPUT -> payload.requireLength(type, 2) {
+            Message.KeyInput(key = unsignedByte(), modifiers = unsignedByte())
+        }
         Wire.TYPE_STREAM_START -> payload.requireLength(type, 8) {
             Message.StreamStart(widthPixels = int, heightPixels = int)
         }
         Wire.TYPE_VIDEO_FRAME -> payload.requireMinimumLength(type, 9) {
-            val flags = get().toInt() and 0xFF
+            val flags = unsignedByte()
             val presentationTimeMicros = long
             val data = ByteArray(remaining()).also(::get)
             Message.VideoFrame(flags, presentationTimeMicros, data)
         }
         else -> null
     }
+
+    private fun ByteBuffer.unsignedByte(): Int = get().toInt() and 0xFF
+
+    private fun ByteBuffer.unsignedShort(): Int = short.toInt() and 0xFFFF
 
     private inline fun <T> ByteBuffer.requireLength(type: Int, length: Int, read: ByteBuffer.() -> T): T {
         if (remaining() != length) {

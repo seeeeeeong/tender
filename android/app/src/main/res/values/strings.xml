@@ -5,4 +5,6 @@
     <string name="status_no_network">No network address. Connect Wi-Fi or a hotspot.</string>
     <string name="status_usb_hint">USB: adb forward tcp:%1$d tcp:%1$d</string>
     <string name="status_connected">Mac connected. Waiting for stream.</string>
+    <string name="keyboard_toggle">⌨</string>
+    <string name="keyboard_toggle_description">Show or hide the keyboard</string>
 </resources>

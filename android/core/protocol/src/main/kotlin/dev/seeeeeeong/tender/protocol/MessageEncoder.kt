@@ -19,6 +19,25 @@ object MessageEncoder {
             putLong(message.presentationTimeMicros)
         }
         Message.KeyframeRequest -> frame(Wire.TYPE_KEYFRAME_REQUEST, 0) {}
+        is Message.Pointer -> frame(Wire.TYPE_POINTER, 5) {
+            put(message.action.toByte())
+            putShort(message.x.toShort())
+            putShort(message.y.toShort())
+        }
+        is Message.Scroll -> frame(Wire.TYPE_SCROLL, 12) {
+            putShort(message.x.toShort())
+            putShort(message.y.toShort())
+            putInt(message.deltaX)
+            putInt(message.deltaY)
+        }
+        is Message.TextInput -> {
+            val text = message.text.encodeToByteArray()
+            frame(Wire.TYPE_TEXT_INPUT, text.size) { put(text) }
+        }
+        is Message.KeyInput -> frame(Wire.TYPE_KEY_INPUT, 2) {
+            put(message.key.toByte())
+            put(message.modifiers.toByte())
+        }
         is Message.StreamStart -> frame(Wire.TYPE_STREAM_START, 8) {
             putInt(message.widthPixels)
             putInt(message.heightPixels)

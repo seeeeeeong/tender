@@ -2,6 +2,7 @@ package dev.seeeeeeong.tender.adapters.transport
 
 import android.util.Log
 import dev.seeeeeeong.tender.adapters.transport.OutboundQueue.Priority
+import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
 import dev.seeeeeeong.tender.domain.ScreenSize
@@ -55,6 +56,8 @@ class TcpMacLink(
         send(Message.FrameRendered(presentationTimeMicros), Priority.DROPPABLE)
 
     override fun sendKeyframeRequest() = send(Message.KeyframeRequest, Priority.ESSENTIAL)
+
+    override fun sendInput(event: InputEvent) = send(event.toMessage(), Priority.ESSENTIAL)
 
     private fun send(message: Message, priority: Priority) {
         val target = synchronized(stateLock) { connection } ?: return

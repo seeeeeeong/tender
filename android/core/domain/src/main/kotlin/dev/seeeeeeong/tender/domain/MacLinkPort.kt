@@ -7,6 +7,7 @@ interface MacLinkPort {
     fun sendScreenChanged(screen: ScreenSize)
     fun sendFrameRendered(presentationTimeMicros: Long)
     fun sendKeyframeRequest()
+    fun sendInput(event: InputEvent)
 }
 
 interface MacLinkEvents {

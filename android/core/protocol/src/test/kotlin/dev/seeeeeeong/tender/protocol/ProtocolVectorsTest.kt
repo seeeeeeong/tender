@@ -22,6 +22,13 @@ class ProtocolVectorsTest {
             presentationTimeMicros = 1_000_000,
             data = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65),
         ),
+        "pointer.hex" to Message.Pointer(action = Message.Pointer.ACTION_PRIMARY_DOWN, x = 32768, y = 16384),
+        "scroll.hex" to Message.Scroll(x = 32768, y = 32768, deltaX = -10, deltaY = 40),
+        "text_input.hex" to Message.TextInput(text = "한abc"),
+        "key_input.hex" to Message.KeyInput(
+            key = Message.KeyInput.KEY_ENTER,
+            modifiers = Message.KeyInput.MODIFIER_SHIFT or Message.KeyInput.MODIFIER_COMMAND,
+        ),
     )
 
     @Test

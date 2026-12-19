@@ -10,6 +10,10 @@ object Wire {
     const val TYPE_SCREEN_CHANGED: Int = 0x02
     const val TYPE_FRAME_RENDERED: Int = 0x03
     const val TYPE_KEYFRAME_REQUEST: Int = 0x04
+    const val TYPE_POINTER: Int = 0x05
+    const val TYPE_SCROLL: Int = 0x06
+    const val TYPE_TEXT_INPUT: Int = 0x07
+    const val TYPE_KEY_INPUT: Int = 0x08
     const val TYPE_STREAM_START: Int = 0x10
     const val TYPE_VIDEO_FRAME: Int = 0x11
 }

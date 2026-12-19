@@ -1,6 +1,7 @@
 package dev.seeeeeeong.tender.protocol
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -33,6 +34,33 @@ class MessageDecoderTest {
         val decoder = MessageDecoder()
         val decoded = bytes.toList().chunked(3).flatMap { decoder.feed(it.toByteArray()) }
         assertEquals(messages, decoded)
+    }
+
+    @Test
+    fun decodesInputMessagesSplitAcrossChunks() {
+        val messages = listOf(
+            Message.Pointer(Message.Pointer.ACTION_MOVE, 0, 65535),
+            Message.Scroll(65535, 0, Int.MIN_VALUE, Int.MAX_VALUE),
+            Message.TextInput("가나다 😀"),
+            Message.TextInput(""),
+            Message.KeyInput(Message.KeyInput.KEY_FORWARD_DELETE, 0x0F),
+        )
+        val bytes = messages.map(MessageEncoder::encode).reduce(ByteArray::plus)
+        val decoder = MessageDecoder()
+        val decoded = bytes.toList().chunked(2).flatMap { decoder.feed(it.toByteArray()) }
+        assertEquals(messages, decoded)
+    }
+
+    @Test
+    fun encodesTextInputAsUtf8() {
+        val encoded = MessageEncoder.encode(Message.TextInput("é"))
+        assertContentEquals(byteArrayOf(Wire.TYPE_TEXT_INPUT.toByte(), 0, 0, 0, 2, 0xC3.toByte(), 0xA9.toByte()), encoded)
+    }
+
+    @Test
+    fun rejectsPointerWithWrongPayloadLength() {
+        val shortPointer = byteArrayOf(Wire.TYPE_POINTER.toByte(), 0, 0, 0, 4, 0, 0, 0, 0)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(shortPointer) }
     }
 
     @Test

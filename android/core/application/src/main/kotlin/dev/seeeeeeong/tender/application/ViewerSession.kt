@@ -4,6 +4,7 @@ import dev.seeeeeeong.tender.domain.ClockPort
 import dev.seeeeeeong.tender.domain.EncodedFrame
 import dev.seeeeeeong.tender.domain.FrameDecoderEvents
 import dev.seeeeeeong.tender.domain.FrameDecoderPort
+import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
 import dev.seeeeeeong.tender.domain.ScreenSize
@@ -41,6 +42,12 @@ class ViewerSession(
         synchronized(lock) {
             screen = newScreen
             if (connected) reportScreen(newScreen)
+        }
+    }
+
+    fun sendInput(event: InputEvent) {
+        synchronized(lock) {
+            if (connected && streamFormat != null) link.sendInput(event)
         }
     }
 

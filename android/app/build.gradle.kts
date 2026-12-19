@@ -14,6 +14,10 @@ android {
         versionName = "0.1.0"
     }
 
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -24,4 +28,8 @@ dependencies {
     implementation(project(":core:application"))
     implementation(project(":adapters:decoder"))
     implementation(project(":adapters:transport"))
+    testImplementation(libs.kotlin.test.junit5)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

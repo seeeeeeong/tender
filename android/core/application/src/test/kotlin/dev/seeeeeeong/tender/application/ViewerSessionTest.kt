@@ -3,8 +3,12 @@ package dev.seeeeeeong.tender.application
 import dev.seeeeeeong.tender.application.FakeFrameDecoder.Call
 import dev.seeeeeeong.tender.application.FakeMacLink.Sent
 import dev.seeeeeeong.tender.domain.EncodedFrame
+import dev.seeeeeeong.tender.domain.InputEvent
+import dev.seeeeeeong.tender.domain.KeyboardKey
+import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
+import dev.seeeeeeong.tender.domain.StreamPoint
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -246,5 +250,28 @@ class ViewerSessionTest {
         startStreaming()
         decoderEvents.onKeyframeNeeded()
         assertEquals(listOf<Sent>(Sent.KeyframeRequest), link.sent)
+    }
+
+    @Test
+    fun forwardsInputWhileStreaming() {
+        startStreaming()
+        val click = InputEvent.Pointer(PointerAction.PRIMARY_DOWN, StreamPoint(10, 20))
+        val enter = InputEvent.Key(KeyboardKey.ENTER)
+        session.sendInput(click)
+        session.sendInput(enter)
+        assertEquals(listOf<Sent>(Sent.Input(click), Sent.Input(enter)), link.sent)
+    }
+
+    @Test
+    fun dropsInputWhenNotStreaming() {
+        val text = InputEvent.Text("a")
+        session.sendInput(text)
+        session.updateScreen(unfolded)
+        events.onConnected()
+        session.sendInput(text)
+        events.onStreamStart(format)
+        events.onDisconnected()
+        session.sendInput(text)
+        assertTrue(link.sent.none { it is Sent.Input })
     }
 }

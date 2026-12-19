@@ -4,6 +4,7 @@ import dev.seeeeeeong.tender.domain.ClockPort
 import dev.seeeeeeong.tender.domain.EncodedFrame
 import dev.seeeeeeong.tender.domain.FrameDecoderEvents
 import dev.seeeeeeong.tender.domain.FrameDecoderPort
+import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
 import dev.seeeeeeong.tender.domain.ScheduledTask
@@ -16,6 +17,7 @@ class FakeMacLink : MacLinkPort {
         data class ScreenChanged(val screen: ScreenSize) : Sent
         data class FrameRendered(val presentationTimeMicros: Long) : Sent
         data object KeyframeRequest : Sent
+        data class Input(val event: InputEvent) : Sent
     }
 
     var events: MacLinkEvents? = null
@@ -44,6 +46,10 @@ class FakeMacLink : MacLinkPort {
 
     override fun sendKeyframeRequest() {
         sent += Sent.KeyframeRequest
+    }
+
+    override fun sendInput(event: InputEvent) {
+        sent += Sent.Input(event)
     }
 }
 
@@ -108,5 +114,13 @@ class RecordingStateListener : ViewerStateListener {
 
     override fun onViewerStateChanged(state: ViewerState) {
         states += state
+    }
+}
+
+class RecordingInputSink : InputSink {
+    val events = mutableListOf<InputEvent>()
+
+    override fun send(event: InputEvent) {
+        events += event
     }
 }
