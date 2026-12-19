@@ -162,6 +162,24 @@ final class ViewerSessionTests: XCTestCase {
         XCTAssertTrue(injector.injected.isEmpty)
     }
 
+    func testNavigationSendsCommandBracketsWithoutADisplay() async throws {
+        let injector = RecordingInjector()
+        let link = ScriptedViewerLink(events: [.navigate(.back), .navigate(.forward)])
+
+        try await makeSession(link: link, injector: injector).run(try link.open(), displayName: "Tender")
+
+        XCTAssertEqual(injector.injected, [.key(.leftBracket, .command), .key(.rightBracket, .command)])
+    }
+
+    func testMirrorNavigationSendsCommandBrackets() async throws {
+        let injector = RecordingInjector()
+        let link = ScriptedViewerLink(events: [.screen(unfolded), .navigate(.back)])
+
+        try await makeSession(link: link, injector: injector, preferences: mirror).run(try link.open(), displayName: "Tender")
+
+        XCTAssertEqual(injector.injected, [.key(.leftBracket, .command)])
+    }
+
     func testTeardownReturnsWindowsBeforeDestroyingDisplay() async throws {
         let display = SpyVirtualDisplay()
         let arranger = FakeWindowArranger(windows: [

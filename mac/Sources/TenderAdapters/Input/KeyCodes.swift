@@ -13,6 +13,8 @@ enum KeyCodes {
         case .down: 0x7D
         case .up: 0x7E
         case .forwardDelete: 0x75
+        case .leftBracket: 0x21
+        case .rightBracket: 0x1E
         }
     }
 
@@ -23,7 +25,7 @@ enum KeyCodes {
             flags.formUnion([.maskNumericPad, .maskSecondaryFn])
         case .forwardDelete:
             flags.insert(.maskSecondaryFn)
-        case .backspace, .enter, .tab, .escape:
+        case .backspace, .enter, .tab, .escape, .leftBracket, .rightBracket:
             break
         }
         return flags

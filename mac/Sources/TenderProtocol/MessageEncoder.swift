@@ -61,6 +61,9 @@ public enum MessageEncoder {
             type = .cursorScroll
             payload.write(UInt32(bitPattern: deltaX))
             payload.write(UInt32(bitPattern: deltaY))
+        case let .navigate(direction):
+            type = .navigate
+            payload.write(direction)
         case let .streamStart(widthPixels, heightPixels):
             type = .streamStart
             payload.write(widthPixels)

@@ -112,6 +112,8 @@ The CLI uses the same Keychain items as the app. Set `TENDER_KEYCHAIN_SERVICE` t
 
 The Mac turns POINTER, SCROLL, TEXT_INPUT and KEY_INPUT messages from the phone into mouse, scroll wheel and keyboard events on the Tender display, or on the main display in Mirror mode. Positions are fractions of the stream, so they land on the same spot whatever the text size or letterboxing. Two quick taps within 0.4 s and 4 points of each other become a double click. Scroll deltas are converted from stream pixels to points of the display being shown, so content follows the finger at every text size.
 
+A quick horizontal two finger flick, on the stream or on the trackpad, sends NAVIGATE. The Mac presses command [ for back (flick toward the right, as on a Mac trackpad) or command ] for forward, using the bracket key positions so it works with any keyboard layout. This works in Extend and Mirror mode and needs no display, since key presses go to the focused app.
+
 ### Trackpad mode
 
 With the Fold held half open like a laptop, the phone can use its lower half as a trackpad. It then sends relative movement (POINTER_DELTA), buttons (CURSOR_BUTTON) and two finger scrolling (CURSOR_SCROLL) instead of positions, and the Mac moves its own cursor across all displays, in Extend and Mirror mode alike. The cursor stops at the edges of the displays (the union of their frames), buttons and scrolling act where the cursor is, a held button followed by movement drags, and two quick clicks become a double click as with touches.

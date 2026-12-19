@@ -59,6 +59,9 @@ final class ViewerInputTranslatorTests: XCTestCase {
         XCTAssertNil(ViewerInputTranslator.input(from: .keyframeRequest))
         XCTAssertNil(ViewerInputTranslator.trackpad(from: .keyframeRequest))
         XCTAssertNil(ViewerInputTranslator.input(from: .pointerDelta(deltaX: 1, deltaY: 1)))
+        XCTAssertNil(ViewerInputTranslator.navigation(from: .keyframeRequest))
+        XCTAssertNil(ViewerInputTranslator.input(from: .navigate(direction: 1)))
+        XCTAssertNil(ViewerInputTranslator.trackpad(from: .navigate(direction: 1)))
     }
 
     func testPointerDeltaKeepsSignedQuarterDensityPixels() {
@@ -73,5 +76,11 @@ final class ViewerInputTranslatorTests: XCTestCase {
 
     func testCursorScrollKeepsSignedDeltas() {
         XCTAssertEqual(ViewerInputTranslator.trackpad(from: .cursorScroll(deltaX: 0, deltaY: -80)), .scroll(deltaX: 0, deltaY: -80))
+    }
+
+    func testMapsEveryNavigationDirectionAndDropsUnknown() {
+        let directions = (0...3).compactMap { ViewerInputTranslator.navigation(from: .navigate(direction: UInt8($0))) }
+
+        XCTAssertEqual(directions, [.back, .forward])
     }
 }

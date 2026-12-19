@@ -28,6 +28,8 @@ public enum ChordText {
         case .up: return "↑"
         case .down: return "↓"
         case .forwardDelete: return "⌦"
+        case .leftBracket: return "["
+        case .rightBracket: return "]"
         }
     }
 }

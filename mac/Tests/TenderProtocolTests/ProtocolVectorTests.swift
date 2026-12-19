@@ -26,6 +26,7 @@ final class ProtocolVectorTests: XCTestCase {
         "pointer_delta": .pointerDelta(deltaX: -10, deltaY: 40),
         "cursor_button": .cursorButton(action: 1),
         "cursor_scroll": .cursorScroll(deltaX: 0, deltaY: -80),
+        "navigate": .navigate(direction: 1),
         "auth_hello": .authHello(protocolVersion: 2, macID: Vectors.macID, macNonce: Vectors.macNonce),
         "auth_challenge": .authChallenge(deviceID: Vectors.deviceID, phoneNonce: Vectors.phoneNonce, phoneProof: Vectors.phoneProof),
         "auth_proof": .authProof(macProof: Vectors.macProof),

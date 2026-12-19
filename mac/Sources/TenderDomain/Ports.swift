@@ -33,6 +33,7 @@ public enum ViewerEvent: Equatable, Sendable {
     case framesDropped(Int)
     case input(ViewerInput)
     case trackpad(TrackpadInput)
+    case navigate(NavigationDirection)
     case phoneName(String)
     case addresses([ViewerEndpoint])
 }

@@ -25,6 +25,8 @@ public enum Key: Equatable, Sendable, CaseIterable {
     case up
     case down
     case forwardDelete
+    case leftBracket
+    case rightBracket
 }
 
 public struct Modifiers: OptionSet, Equatable, Sendable {
@@ -55,6 +57,18 @@ public enum ViewerInput: Equatable, Sendable {
     case scroll(NormalizedPoint, deltaX: Int, deltaY: Int)
     case text(String)
     case key(Key, Modifiers)
+}
+
+public enum NavigationDirection: Equatable, Sendable, CaseIterable {
+    case back
+    case forward
+
+    public var chord: KeyChord {
+        switch self {
+        case .back: KeyChord(key: .leftBracket, modifiers: .command)
+        case .forward: KeyChord(key: .rightBracket, modifiers: .command)
+        }
+    }
 }
 
 public enum CursorButton: Equatable, Sendable {

@@ -32,6 +32,17 @@ enum ViewerInputTranslator {
         }
     }
 
+    static func navigation(from message: TenderMessage) -> NavigationDirection? {
+        guard case let .navigate(direction) = message else {
+            return nil
+        }
+        switch direction {
+        case 1: return .back
+        case 2: return .forward
+        default: return nil
+        }
+    }
+
     private static func normalized(_ x: UInt16, _ y: UInt16) -> NormalizedPoint {
         NormalizedPoint(x: Double(x) / normalizedRange, y: Double(y) / normalizedRange)
     }

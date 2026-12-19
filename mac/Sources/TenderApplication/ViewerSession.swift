@@ -25,6 +25,7 @@ public final class ViewerSession {
     private let observer: SessionObserverPort
     private let input: InputDispatcher
     private let trackpad: TrackpadDispatcher
+    private let injector: InputInjectorPort
     private let windows: WindowShuttle
     private let preferenceChanges: AsyncStream<StreamPreferences>
     private let preferenceSink: AsyncStream<StreamPreferences>.Continuation
@@ -56,6 +57,7 @@ public final class ViewerSession {
         self.observer = observer
         input = InputDispatcher(injector: injector, clock: clock)
         trackpad = TrackpadDispatcher(injector: injector, cursor: cursor, clock: clock)
+        self.injector = injector
         self.windows = windows
         self.preferences = preferences
         (preferenceChanges, preferenceSink) = AsyncStream.makeStream(of: StreamPreferences.self)
@@ -107,6 +109,8 @@ public final class ViewerSession {
             input.dispatch(viewerInput, through: StreamMapping(displayFrame: frame, streamWidthPixels: layout.stream.width))
         case let .trackpad(trackpadInput):
             trackpad.dispatch(trackpadInput)
+        case let .navigate(direction):
+            injector.inject(.key(direction.chord.key, direction.chord.modifiers))
         case let .phoneName(name):
             await observer.phoneNamed(name)
         case let .addresses(addresses):

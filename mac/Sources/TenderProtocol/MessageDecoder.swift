@@ -107,6 +107,8 @@ public struct MessageDecoder {
                 deltaX: Int32(bitPattern: reader.readUInt32()),
                 deltaY: Int32(bitPattern: reader.readUInt32())
             )
+        case .navigate:
+            return .navigate(direction: reader.readUInt8())
         case .streamStart:
             return .streamStart(widthPixels: reader.readUInt32(), heightPixels: reader.readUInt32())
         case .videoFrame:
@@ -175,6 +177,7 @@ public struct MessageDecoder {
         case .pointerDelta: 4
         case .cursorButton: 1
         case .cursorScroll: 8
+        case .navigate: 1
         case .streamStart: 8
         case .videoFrame: 9
         case .authHello: 1 + TenderMessage.identifierLength + TenderMessage.nonceLength

@@ -14,6 +14,8 @@ final class KeyCodesTests: XCTestCase {
         XCTAssertEqual(KeyCodes.virtualKey(for: .down), 125)
         XCTAssertEqual(KeyCodes.virtualKey(for: .up), 126)
         XCTAssertEqual(KeyCodes.virtualKey(for: .forwardDelete), 117)
+        XCTAssertEqual(KeyCodes.virtualKey(for: .leftBracket), 33)
+        XCTAssertEqual(KeyCodes.virtualKey(for: .rightBracket), 30)
     }
 
     func testEveryKeyHasDistinctCode() {
@@ -30,5 +32,15 @@ final class KeyCodesTests: XCTestCase {
         XCTAssertEqual(KeyCodes.eventFlags(for: .left, modifiers: [.shift]), [.maskShift, .maskNumericPad, .maskSecondaryFn])
         XCTAssertEqual(KeyCodes.eventFlags(for: .forwardDelete, modifiers: []), [.maskSecondaryFn])
         XCTAssertEqual(KeyCodes.eventFlags(for: .enter, modifiers: [.command]), [.maskCommand])
+    }
+
+    func testNavigationChordsAreCommandBrackets() {
+        let back = NavigationDirection.back.chord
+        let forward = NavigationDirection.forward.chord
+
+        XCTAssertEqual(KeyCodes.virtualKey(for: back.key), 33)
+        XCTAssertEqual(KeyCodes.eventFlags(for: back.key, modifiers: back.modifiers), [.maskCommand])
+        XCTAssertEqual(KeyCodes.virtualKey(for: forward.key), 30)
+        XCTAssertEqual(KeyCodes.eventFlags(for: forward.key, modifiers: forward.modifiers), [.maskCommand])
     }
 }
