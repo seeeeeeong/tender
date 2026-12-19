@@ -1,19 +1,21 @@
 # Tender for Android
 
-Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, reports its render area to the Mac, decodes the H.264 stream full screen, and sends touch and keyboard input back. See `../docs/protocol.md` for the wire protocol.
+Receiver app that turns a Galaxy phone into an extended display for the Mac. It listens on TCP port `7420`, accepts only Macs it has been paired with, reports its render area to the Mac over an encrypted channel, decodes the H.264 stream full screen, and sends touch and keyboard input back. See `../docs/protocol.md` for the wire protocol (version 2).
 
 ## Modules
 
 | Module | Kind | Role |
 |---|---|---|
-| `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder |
-| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, decoder, link and clock ports |
-| `core:application` | Kotlin JVM | `ViewerSession` use case, `TouchGestureInterpreter`, `KeyboardInput` |
+| `core:protocol` | Kotlin JVM | Message types, encoder, streaming decoder, `PhoneHandshake`, `SecureChannel` (AES-256-GCM), HKDF-SHA256 and HMAC-SHA256 over `javax.crypto` |
+| `core:domain` | Kotlin JVM | `ScreenSize`, `StreamFormat`, `EncodedFrame`, `InputEvent`, `StreamViewport`, `MacId`, `DeviceId`, `PairingKey`, `Pairing`, `NetworkAddress`, decoder, link, pairing store and clock ports |
+| `core:application` | Kotlin JVM | `ViewerSession` use case, `PairingRegistry`, `PairingUri` parser, `TouchGestureInterpreter`, `KeyboardInput` |
 | `adapters:decoder` | Android library | `MediaCodec` H.264 decoder rendering to a `Surface` |
-| `adapters:transport` | Android library | TCP server on port 7420, low latency Wi-Fi lock |
-| `app` | Android app | `ViewerActivity`, keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
+| `adapters:transport` | Android library | TCP server on port 7420 with the phone side of the handshake and sealed framing, low latency Wi-Fi lock |
+| `adapters:pairing` | Android library | `KeystorePairingStore` (pairing records encrypted with an Android Keystore AES key), `PreferencesDeviceIdentity` |
+| `adapters:network` | Android library | `LocalAddresses`, `AddressWatcher` (connectivity callbacks plus a 5 s poll), `NsdAdvertiser` |
+| `app` | Android app | `ViewerActivity`, `StatusPanel`, `PairingScanner` (Google code scanner), keyboard view and input connection, touch and key event conversion, `ElapsedRealtimeClock`, and the composition root |
 
-Dependencies point inward: `app` to adapters and application, adapters to domain (transport also to protocol), application to domain.
+Dependencies point inward: `app` to adapters and application, adapters to domain (transport and network also to protocol), application to domain.
 
 ## Build
 
@@ -33,7 +35,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n dev.seeeeeeong.tender/.ViewerActivity
 ```
 
-The app shows the addresses it listens on. Point the Mac at one of them on port 7420, or over USB:
+Pair first: on the Mac, show the pairing QR code; on the phone, tap "Pair with a Mac" and scan it. After that the app shows the addresses it listens on and the paired Macs. The Mac finds the phone through Bonjour, the hotspot gateway, the addresses the phone reported, or over USB:
 
 ```bash
 adb forward tcp:7420 tcp:7420
@@ -43,8 +45,10 @@ and connect the Mac to `127.0.0.1:7420`.
 
 ## Behavior
 
-- One Mac connection at a time. A new connection replaces the current one.
-- On connect the phone sends `HELLO` with the SurfaceView size in pixels and the display density.
+- One Mac connection at a time. A new connection replaces the current one only after it authenticates; connections still in the handshake never disturb the current Mac.
+- Each accepted socket runs the handshake on its own thread (at most 8 at once) and is closed if it does not finish within 5 seconds. Unknown Macs get `AUTH_REJECTED` with reason 1, other protocol versions reason 3, a wrong `macProof` reason 2. Any plain message after the handshake, a failed tag, or an unexpected counter closes the connection.
+- On connect the phone sends `HELLO` with the SurfaceView size in pixels and the display density, then `DEVICE_NAME` (`Settings.Global.DEVICE_NAME`, falling back to `Build.MODEL`) and `ADDRESSES`. All of them, and everything after, travel inside `SEALED`. `HELLO` still carries `protocolVersion` `1` as documented; the protocol version that matters is the one in `AUTH_HELLO`.
+- `ADDRESSES` lists every non-loopback, non-link-local IPv4 and IPv6 address (Wi-Fi first, then hotspot, then the Tailscale `tun` interface, then the rest) and is sent again whenever the set changes.
 - Fold, unfold, and rotation do not recreate the Activity. Surface size changes are debounced for 500 ms and sent as `SCREEN_CHANGED`.
 - `STREAM_START` (re)creates the decoder. After a (re)start the decoder drops frames until a keyframe arrives.
 - Every frame released to the surface is echoed to the Mac as `FRAME_RENDERED` with its `presentationTimeMicros`, so the Mac can measure latency.
@@ -76,8 +80,16 @@ The keyboard button in the bottom right corner (shown only while streaming) show
 - Tab, Escape, arrows, Enter, Backspace and Forward Delete from the soft keyboard or a hardware keyboard are sent as `KEY_INPUT` with Shift, Ctrl, Alt (option) and Meta (command) mapped from the meta state. Other printable hardware keys are sent as text unless Ctrl or Meta is held. Back and volume keys stay with Android.
 - The window uses `adjustNothing`, so showing the keyboard never resizes the stream or sends `SCREEN_CHANGED`.
 
+### Pairing and discovery
+
+- The device id is 16 random bytes created on first launch and kept in app preferences.
+- Pairing records (`macId`, key, Mac name) live in `noBackupFilesDir/pairings.bin`, encrypted with AES-256-GCM under the Android Keystore key `tender.pairings`. If the file cannot be decrypted the app starts with no pairings.
+- Scanning uses the Google code scanner from Play services, so the app needs no camera permission. Scanning the code of an already paired Mac replaces its key and name.
+- Forget removes the record and closes the connection if that Mac is connected.
+- While the app is in the foreground it advertises `_tender._tcp` on port 7420 with TXT `id=<deviceId hex>` and `v=2`, and registers again when its addresses change.
+
 ## Logs
 
 ```bash
-adb logcat -s TenderLink TenderDecoder
+adb logcat -s TenderLink TenderDecoder TenderPairing TenderDiscovery
 ```

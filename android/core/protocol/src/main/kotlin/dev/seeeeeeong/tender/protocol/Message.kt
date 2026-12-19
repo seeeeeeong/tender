@@ -97,4 +97,124 @@ sealed interface Message {
                 VideoFrame(if (isKeyframe) KEYFRAME_FLAG else 0, presentationTimeMicros, data)
         }
     }
+
+    data class DeviceName(
+        val name: String,
+    ) : Message
+
+    class Addresses(
+        val port: Int,
+        addresses: List<ByteArray>,
+    ) : Message {
+        val addresses: List<ByteArray> = addresses.map(ByteArray::copyOf)
+
+        init {
+            require(addresses.size <= MAX_COUNT) { "At most $MAX_COUNT addresses fit, got ${addresses.size}" }
+            require(addresses.all { it.size == IPV4_SIZE || it.size == IPV6_SIZE }) { "Addresses must be 4 or 16 bytes" }
+        }
+
+        override fun equals(other: Any?): Boolean =
+            other is Addresses &&
+                port == other.port &&
+                addresses.size == other.addresses.size &&
+                addresses.zip(other.addresses).all { (mine, theirs) -> mine.contentEquals(theirs) }
+
+        override fun hashCode(): Int = addresses.fold(port) { hash, address -> 31 * hash + address.contentHashCode() }
+
+        override fun toString(): String = "Addresses(port=$port, count=${addresses.size})"
+
+        companion object {
+            const val MAX_COUNT: Int = 255
+            const val IPV4_SIZE: Int = 4
+            const val IPV6_SIZE: Int = 16
+            const val FAMILY_IPV4: Int = 4
+            const val FAMILY_IPV6: Int = 6
+        }
+    }
+
+    class AuthHello(
+        val protocolVersion: Int,
+        macId: ByteArray,
+        macNonce: ByteArray,
+    ) : Message {
+        val macId: ByteArray = macId.requireSize(Wire.ID_SIZE, "macId")
+        val macNonce: ByteArray = macNonce.requireSize(Wire.NONCE_SIZE, "macNonce")
+
+        override fun equals(other: Any?): Boolean =
+            other is AuthHello &&
+                protocolVersion == other.protocolVersion &&
+                macId.contentEquals(other.macId) &&
+                macNonce.contentEquals(other.macNonce)
+
+        override fun hashCode(): Int =
+            31 * (31 * protocolVersion + macId.contentHashCode()) + macNonce.contentHashCode()
+
+        override fun toString(): String = "AuthHello(protocolVersion=$protocolVersion, macId=${macId.toHex()})"
+    }
+
+    class AuthChallenge(
+        deviceId: ByteArray,
+        phoneNonce: ByteArray,
+        phoneProof: ByteArray,
+    ) : Message {
+        val deviceId: ByteArray = deviceId.requireSize(Wire.ID_SIZE, "deviceId")
+        val phoneNonce: ByteArray = phoneNonce.requireSize(Wire.NONCE_SIZE, "phoneNonce")
+        val phoneProof: ByteArray = phoneProof.requireSize(Wire.PROOF_SIZE, "phoneProof")
+
+        override fun equals(other: Any?): Boolean =
+            other is AuthChallenge &&
+                deviceId.contentEquals(other.deviceId) &&
+                phoneNonce.contentEquals(other.phoneNonce) &&
+                phoneProof.contentEquals(other.phoneProof)
+
+        override fun hashCode(): Int =
+            31 * (31 * deviceId.contentHashCode() + phoneNonce.contentHashCode()) + phoneProof.contentHashCode()
+
+        override fun toString(): String = "AuthChallenge(deviceId=${deviceId.toHex()})"
+    }
+
+    class AuthProof(
+        macProof: ByteArray,
+    ) : Message {
+        val macProof: ByteArray = macProof.requireSize(Wire.PROOF_SIZE, "macProof")
+
+        override fun equals(other: Any?): Boolean = other is AuthProof && macProof.contentEquals(other.macProof)
+
+        override fun hashCode(): Int = macProof.contentHashCode()
+
+        override fun toString(): String = "AuthProof"
+    }
+
+    data class AuthRejected(
+        val reason: Int,
+    ) : Message {
+        companion object {
+            const val REASON_UNKNOWN_MAC: Int = 1
+            const val REASON_BAD_PROOF: Int = 2
+            const val REASON_UNSUPPORTED_VERSION: Int = 3
+        }
+    }
+
+    class Sealed(
+        val counter: Long,
+        box: ByteArray,
+    ) : Message {
+        val box: ByteArray = box.also {
+            require(it.size >= Wire.TAG_SIZE) { "Sealed box must hold at least the ${Wire.TAG_SIZE} byte tag" }
+        }
+
+        override fun equals(other: Any?): Boolean =
+            other is Sealed && counter == other.counter && box.contentEquals(other.box)
+
+        override fun hashCode(): Int = 31 * counter.hashCode() + box.contentHashCode()
+
+        override fun toString(): String = "Sealed(counter=$counter, size=${box.size})"
+    }
 }
+
+private fun ByteArray.requireSize(size: Int, name: String): ByteArray {
+    require(this.size == size) { "$name must be $size bytes, got ${this.size}" }
+    return copyOf()
+}
+
+internal fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xFF) }

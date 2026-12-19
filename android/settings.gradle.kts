@@ -22,5 +22,7 @@ include(
     ":core:application",
     ":adapters:decoder",
     ":adapters:transport",
+    ":adapters:pairing",
+    ":adapters:network",
     ":app",
 )

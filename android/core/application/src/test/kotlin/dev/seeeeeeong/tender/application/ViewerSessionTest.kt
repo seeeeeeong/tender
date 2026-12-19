@@ -5,6 +5,7 @@ import dev.seeeeeeong.tender.application.FakeMacLink.Sent
 import dev.seeeeeeong.tender.domain.EncodedFrame
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyboardKey
+import dev.seeeeeeong.tender.domain.NetworkAddress
 import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
@@ -22,6 +23,13 @@ class ViewerSessionTest {
     private val keyframe = EncodedFrame(true, 0, byteArrayOf(0, 0, 0, 1, 0x65))
     private val deltaFrame = EncodedFrame(false, 16_666, byteArrayOf(0, 0, 0, 1, 0x41))
 
+    private val deviceName = "Galaxy Z Fold8"
+    private val wifi = NetworkAddress(byteArrayOf(192.toByte(), 168.toByte(), 0, 10))
+    private val tailscale = NetworkAddress(byteArrayOf(100, 101, 102, 103))
+
+    private fun introduction(screen: ScreenSize, addresses: List<NetworkAddress> = emptyList()) =
+        listOf(Sent.Hello(screen), Sent.DeviceName(deviceName), Sent.Addresses(addresses))
+
     private lateinit var link: FakeMacLink
     private lateinit var decoder: FakeFrameDecoder
     private lateinit var clock: FakeClock
@@ -34,7 +42,7 @@ class ViewerSessionTest {
         decoder = FakeFrameDecoder()
         clock = FakeClock()
         states = RecordingStateListener()
-        session = ViewerSession(link, decoder, clock, states)
+        session = ViewerSession(link, decoder, clock, states, deviceName)
         session.start()
     }
 
@@ -59,7 +67,7 @@ class ViewerSessionTest {
     fun sendsHelloWithCurrentScreenOnConnect() {
         session.updateScreen(unfolded)
         events.onConnected()
-        assertEquals(listOf<Sent>(Sent.Hello(unfolded)), link.sent)
+        assertEquals(introduction(unfolded), link.sent)
         assertEquals(ViewerState.Connected, states.states.last())
     }
 
@@ -68,7 +76,7 @@ class ViewerSessionTest {
         events.onConnected()
         assertTrue(link.sent.isEmpty())
         session.updateScreen(unfolded)
-        assertEquals(listOf<Sent>(Sent.Hello(unfolded)), link.sent)
+        assertEquals(introduction(unfolded), link.sent)
     }
 
     @Test
@@ -114,7 +122,7 @@ class ViewerSessionTest {
         session.updateScreen(unfolded)
         events.onConnected()
         session.updateScreen(folded)
-        assertEquals(listOf(Sent.Hello(unfolded), Sent.ScreenChanged(folded)), link.sent)
+        assertEquals(introduction(unfolded) + Sent.ScreenChanged(folded), link.sent)
     }
 
     @Test
@@ -122,7 +130,7 @@ class ViewerSessionTest {
         session.updateScreen(unfolded)
         events.onConnected()
         session.updateScreen(unfolded)
-        assertEquals(listOf<Sent>(Sent.Hello(unfolded)), link.sent)
+        assertEquals(introduction(unfolded), link.sent)
     }
 
     @Test
@@ -154,7 +162,7 @@ class ViewerSessionTest {
         events.onDisconnected()
         session.updateScreen(folded)
         events.onConnected()
-        assertEquals(listOf<Sent>(Sent.Hello(unfolded), Sent.Hello(folded)), link.sent)
+        assertEquals(introduction(unfolded) + introduction(folded), link.sent)
     }
 
     @Test
@@ -273,5 +281,51 @@ class ViewerSessionTest {
         events.onDisconnected()
         session.sendInput(text)
         assertTrue(link.sent.none { it is Sent.Input })
+    }
+
+    @Test
+    fun introducesWithCurrentAddresses() {
+        session.updateAddresses(listOf(wifi, tailscale))
+        session.updateScreen(unfolded)
+        events.onConnected()
+        assertEquals(introduction(unfolded, listOf(wifi, tailscale)), link.sent)
+    }
+
+    @Test
+    fun resendsAddressesWhenTheyChange() {
+        session.updateAddresses(listOf(wifi))
+        session.updateScreen(unfolded)
+        events.onConnected()
+        link.sent.clear()
+        session.updateAddresses(listOf(wifi, tailscale))
+        session.updateAddresses(listOf(wifi, tailscale))
+        session.updateAddresses(emptyList())
+        assertEquals(listOf<Sent>(Sent.Addresses(listOf(wifi, tailscale)), Sent.Addresses(emptyList())), link.sent)
+    }
+
+    @Test
+    fun holdsAddressesUntilHelloIsSent() {
+        events.onConnected()
+        session.updateAddresses(listOf(wifi))
+        assertTrue(link.sent.isEmpty())
+        session.updateScreen(unfolded)
+        assertEquals(introduction(unfolded, listOf(wifi)), link.sent)
+    }
+
+    @Test
+    fun sendsNoAddressesWhileDisconnected() {
+        session.updateScreen(unfolded)
+        session.updateAddresses(listOf(wifi))
+        assertTrue(link.sent.isEmpty())
+    }
+
+    @Test
+    fun reintroducesAfterReconnect() {
+        session.updateAddresses(listOf(wifi))
+        session.updateScreen(unfolded)
+        events.onConnected()
+        events.onDisconnected()
+        events.onConnected()
+        assertEquals(introduction(unfolded, listOf(wifi)) + introduction(unfolded, listOf(wifi)), link.sent)
     }
 }

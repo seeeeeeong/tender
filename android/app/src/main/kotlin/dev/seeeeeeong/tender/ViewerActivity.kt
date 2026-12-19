@@ -1,6 +1,7 @@
 package dev.seeeeeeong.tender
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -18,7 +19,9 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import dev.seeeeeeong.tender.application.ViewerState
+import dev.seeeeeeong.tender.domain.Pairing
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamViewport
 
@@ -26,7 +29,8 @@ class ViewerActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var composition: ViewerComposition
     private lateinit var surfaceView: SurfaceView
-    private lateinit var statusView: TextView
+    private lateinit var statusPanel: StatusPanel
+    private lateinit var scanner: PairingScanner
     private lateinit var keyboardView: MacKeyboardView
     private lateinit var keyboardToggle: TextView
     private var viewerState: ViewerState = ViewerState.Listening
@@ -38,14 +42,13 @@ class ViewerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         surfaceView = SurfaceView(this)
-        statusView = TextView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            setTextColor(Color.LTGRAY)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.4f)
-        }
-        composition = ViewerComposition(this) { state -> mainHandler.post { render(state) } }
+        scanner = PairingScanner(this)
+        statusPanel = StatusPanel(this, onPair = ::scanPairingCode, onForget = ::confirmForget)
+        composition = ViewerComposition(
+            context = this,
+            stateListener = { state -> mainHandler.post { render(state) } },
+            onAddressesChanged = { render(viewerState) },
+        )
         keyboardView = MacKeyboardView(this, composition.keyboard, composition.keys)
         keyboardToggle = createKeyboardToggle()
         setContentView(
@@ -53,7 +56,7 @@ class ViewerActivity : Activity() {
                 setBackgroundColor(Color.BLACK)
                 addView(keyboardView, FrameLayout.LayoutParams(1, 1))
                 addView(surfaceView, matchParent())
-                addView(statusView, matchParent())
+                addView(statusPanel.view, matchParent())
                 addView(keyboardToggle, toggleLayoutParams())
                 setOnApplyWindowInsetsListener { _, insets ->
                     keyboardToggle.translationY = -insets.getInsets(WindowInsets.Type.ime()).bottom.toFloat()
@@ -71,8 +74,18 @@ class ViewerActivity : Activity() {
             view.systemGestureExclusionRects = listOf(Rect(0, 0, view.width, view.height))
             updateViewport()
         }
-        composition.session.start()
+        composition.start()
         render(viewerState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        composition.enterForeground()
+    }
+
+    override fun onStop() {
+        composition.leaveForeground()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -101,15 +114,48 @@ class ViewerActivity : Activity() {
     private fun render(state: ViewerState) {
         viewerState = state
         val streaming = state is ViewerState.Streaming
-        statusView.visibility = if (streaming) View.GONE else View.VISIBLE
+        statusPanel.view.visibility = if (streaming) View.GONE else View.VISIBLE
         keyboardToggle.visibility = if (streaming) View.VISIBLE else View.GONE
         if (!streaming) keyboardView.hide()
         updateViewport()
-        statusView.text = when (state) {
-            ViewerState.Listening -> listeningText()
-            ViewerState.Connected -> getString(R.string.status_connected)
-            is ViewerState.Streaming -> ""
-        }
+        if (!streaming) statusPanel.render(state, composition.pairings(), composition.addresses)
+    }
+
+    private fun scanPairingCode() {
+        scanner.scan(
+            onScanned = ::pair,
+            onFailure = { error -> toast(getString(R.string.scanner_failed, error.localizedMessage ?: error.javaClass.simpleName)) },
+        )
+    }
+
+    private fun pair(uri: String) {
+        val result = runCatching { composition.pair(uri) }
+        val pairing = result.getOrNull()
+        toast(
+            when {
+                result.isFailure -> getString(R.string.pairing_save_failed)
+                pairing == null -> getString(R.string.pairing_invalid)
+                else -> getString(R.string.paired_with, pairing.macName)
+            },
+        )
+        render(viewerState)
+    }
+
+    private fun confirmForget(pairing: Pairing) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.forget_title, pairing.macName))
+            .setMessage(R.string.forget_message)
+            .setPositiveButton(R.string.forget) { _, _ ->
+                runCatching { composition.forget(pairing) }
+                    .onFailure { toast(getString(R.string.pairing_save_failed)) }
+                render(viewerState)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     private fun updateViewport() {
@@ -149,16 +195,6 @@ class ViewerActivity : Activity() {
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
-
-    private fun listeningText(): String {
-        val addresses = LocalAddresses.ipv4()
-        val networkLine = if (addresses.isEmpty()) {
-            getString(R.string.status_no_network)
-        } else {
-            getString(R.string.status_listening, addresses.joinToString("\n") { "$it:${ViewerComposition.PORT}" })
-        }
-        return networkLine + "\n\n" + getString(R.string.status_usb_hint, ViewerComposition.PORT)
-    }
 
     private fun hideSystemBars() {
         window.insetsController?.apply {

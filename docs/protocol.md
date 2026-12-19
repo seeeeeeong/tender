@@ -35,7 +35,7 @@ The phone scans it and stores `(macId, key, name)`. The key never travels over t
 
 ## Discovery
 
-The phone advertises Bonjour / NSD service `_tender._tcp` on port 7420 with TXT records `id=<deviceId hex>` and `v=2`. The Mac tries, in parallel and staggered by about 250 ms, every candidate for a paired phone: Bonjour results with a matching `id`, the default gateway (phone hotspot), addresses the phone reported in ADDRESSES (for example Tailscale `100.x`), and `127.0.0.1` (USB with `adb forward`). The first candidate that completes the handshake wins; the others are closed.
+The phone advertises Bonjour / NSD service `_tender._tcp` on port 7420 with TXT records `id=<deviceId hex>` and `v=2`. The Mac tries, in parallel and staggered by about 250 ms, every candidate for a paired phone: Bonjour results with a matching `id`, the default gateway (phone hotspot), addresses the phone reported in ADDRESSES (for example Tailscale `100.x`), and `127.0.0.1` (USB with `adb forward`). The Mac sends AUTH_PROOF only on the winning connection: a candidate that verified AUTH_CHALLENGE waits until the race is decided, and every other candidate is closed without a proof. A phone replaces its current Mac only after a new connection authenticates.
 
 ## Framing
 
@@ -97,6 +97,8 @@ Sent by the phone right after the connection is accepted.
 | widthPixels | 4 bytes |
 | heightPixels | 4 bytes |
 | densityDpi | 4 bytes |
+
+Version negotiation happens in AUTH_HELLO. The `protocolVersion` field of HELLO keeps the value `1` for layout compatibility and receivers ignore it.
 
 `widthPixels` and `heightPixels` are the size of the area the phone renders the stream into (its full screen surface in the current posture and rotation).
 

@@ -7,6 +7,9 @@ import dev.seeeeeeong.tender.domain.FrameDecoderPort
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
+import dev.seeeeeeong.tender.domain.NetworkAddress
+import dev.seeeeeeong.tender.domain.Pairing
+import dev.seeeeeeong.tender.domain.PairingStorePort
 import dev.seeeeeeong.tender.domain.ScheduledTask
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
@@ -15,6 +18,8 @@ class FakeMacLink : MacLinkPort {
     sealed interface Sent {
         data class Hello(val screen: ScreenSize) : Sent
         data class ScreenChanged(val screen: ScreenSize) : Sent
+        data class DeviceName(val name: String) : Sent
+        data class Addresses(val addresses: List<NetworkAddress>) : Sent
         data class FrameRendered(val presentationTimeMicros: Long) : Sent
         data object KeyframeRequest : Sent
         data class Input(val event: InputEvent) : Sent
@@ -38,6 +43,14 @@ class FakeMacLink : MacLinkPort {
 
     override fun sendScreenChanged(screen: ScreenSize) {
         sent += Sent.ScreenChanged(screen)
+    }
+
+    override fun sendDeviceName(name: String) {
+        sent += Sent.DeviceName(name)
+    }
+
+    override fun sendAddresses(addresses: List<NetworkAddress>) {
+        sent += Sent.Addresses(addresses)
     }
 
     override fun sendFrameRendered(presentationTimeMicros: Long) {
@@ -122,5 +135,19 @@ class RecordingInputSink : InputSink {
 
     override fun send(event: InputEvent) {
         events += event
+    }
+}
+
+class FakePairingStore(initial: List<Pairing> = emptyList()) : PairingStorePort {
+    var stored: List<Pairing> = initial
+    var saves = 0
+    var failSaves = false
+
+    override fun load(): List<Pairing> = stored
+
+    override fun save(pairings: List<Pairing>) {
+        if (failSaves) throw IllegalStateException("Store unavailable")
+        saves++
+        stored = pairings
     }
 }

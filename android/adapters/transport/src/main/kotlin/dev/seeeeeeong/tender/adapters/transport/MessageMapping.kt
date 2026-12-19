@@ -5,6 +5,7 @@ import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.KeyModifiers
 import dev.seeeeeeong.tender.domain.KeyboardKey
 import dev.seeeeeeong.tender.domain.MacLinkEvents
+import dev.seeeeeeong.tender.domain.NetworkAddress
 import dev.seeeeeeong.tender.domain.PointerAction
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
@@ -23,15 +24,25 @@ internal fun MacLinkEvents.dispatch(message: Message) {
         is Message.Scroll,
         is Message.TextInput,
         is Message.KeyInput,
+        is Message.Addresses,
+        is Message.DeviceName,
+        is Message.AuthHello,
+        is Message.AuthChallenge,
+        is Message.AuthProof,
+        is Message.AuthRejected,
+        is Message.Sealed,
         -> Unit
     }
 }
 
 internal fun ScreenSize.toHello(): Message.Hello =
-    Message.Hello(Wire.PROTOCOL_VERSION, widthPixels, heightPixels, densityDpi)
+    Message.Hello(Wire.HELLO_VERSION, widthPixels, heightPixels, densityDpi)
 
 internal fun ScreenSize.toScreenChanged(): Message.ScreenChanged =
     Message.ScreenChanged(widthPixels, heightPixels, densityDpi)
+
+internal fun List<NetworkAddress>.toAddresses(port: Int): Message.Addresses =
+    Message.Addresses(port, take(Message.Addresses.MAX_COUNT).map(NetworkAddress::toByteArray))
 
 internal fun InputEvent.toMessage(): Message = when (this) {
     is InputEvent.Pointer -> Message.Pointer(action.wireCode, position.x, position.y)

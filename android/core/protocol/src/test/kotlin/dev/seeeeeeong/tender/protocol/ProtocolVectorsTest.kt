@@ -7,9 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProtocolVectorsTest {
-    private val vectorsDir = File(
-        requireNotNull(System.getProperty("tender.protocolVectorsDir")) { "tender.protocolVectorsDir is not set" },
-    )
+    private val vectorsDir = HandshakeVector.vectorsDir
 
     private val expected: Map<String, Message> = mapOf(
         "hello.hex" to Message.Hello(protocolVersion = 1, widthPixels = 2184, heightPixels = 1968, densityDpi = 374),
@@ -28,6 +26,31 @@ class ProtocolVectorsTest {
         "key_input.hex" to Message.KeyInput(
             key = Message.KeyInput.KEY_ENTER,
             modifiers = Message.KeyInput.MODIFIER_SHIFT or Message.KeyInput.MODIFIER_COMMAND,
+        ),
+        "addresses.hex" to Message.Addresses(
+            port = 7420,
+            addresses = listOf(Hex.decode("c0a8000a"), Hex.decode("fd7a115ca1e000000000000000000001")),
+        ),
+        "device_name.hex" to Message.DeviceName(name = "Galaxy Z Fold8"),
+        "auth_hello.hex" to Message.AuthHello(
+            protocolVersion = 2,
+            macId = HandshakeVector.macId,
+            macNonce = HandshakeVector.macNonce,
+        ),
+        "auth_challenge.hex" to Message.AuthChallenge(
+            deviceId = HandshakeVector.deviceId,
+            phoneNonce = HandshakeVector.phoneNonce,
+            phoneProof = HandshakeVector.phoneProof,
+        ),
+        "auth_proof.hex" to Message.AuthProof(macProof = HandshakeVector.macProof),
+        "auth_rejected.hex" to Message.AuthRejected(reason = Message.AuthRejected.REASON_BAD_PROOF),
+        "sealed_stream_start.hex" to Message.Sealed(
+            counter = 0,
+            box = Hex.decode("75b9e74980fb4428fd97a64206a8c4daed5cf5bd8f758d6fec84a2732b"),
+        ),
+        "sealed_keyframe_request.hex" to Message.Sealed(
+            counter = 7,
+            box = Hex.decode("9ccc5329ef5b848837d766d8ad11a92bbaeadbb061"),
         ),
     )
 
@@ -61,5 +84,5 @@ class ProtocolVectorsTest {
         assertTrue(frame.isKeyframe)
     }
 
-    private fun readVector(fileName: String): ByteArray = Hex.decode(File(vectorsDir, fileName).readText())
+    private fun readVector(fileName: String): ByteArray = HandshakeVector.readVector(fileName)
 }

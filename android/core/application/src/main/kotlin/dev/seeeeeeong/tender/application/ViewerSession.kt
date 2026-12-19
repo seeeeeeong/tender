@@ -7,6 +7,7 @@ import dev.seeeeeeong.tender.domain.FrameDecoderPort
 import dev.seeeeeeong.tender.domain.InputEvent
 import dev.seeeeeeong.tender.domain.MacLinkEvents
 import dev.seeeeeeong.tender.domain.MacLinkPort
+import dev.seeeeeeong.tender.domain.NetworkAddress
 import dev.seeeeeeong.tender.domain.ScreenSize
 import dev.seeeeeeong.tender.domain.StreamFormat
 
@@ -15,10 +16,13 @@ class ViewerSession(
     private val decoder: FrameDecoderPort,
     clock: ClockPort,
     private val stateListener: ViewerStateListener,
+    private val deviceName: String,
 ) {
     private val lock = Any()
     private var screen: ScreenSize? = null
     private var reportedScreen: ScreenSize? = null
+    private var addresses: List<NetworkAddress> = emptyList()
+    private var reportedAddresses: List<NetworkAddress>? = null
     private var connected = false
     private var streamFormat: StreamFormat? = null
     private val keyframeRequests = KeyframeRequestThrottle(clock, lock, KEYFRAME_REQUEST_INTERVAL_MILLIS) {
@@ -42,6 +46,13 @@ class ViewerSession(
         synchronized(lock) {
             screen = newScreen
             if (connected) reportScreen(newScreen)
+        }
+    }
+
+    fun updateAddresses(newAddresses: List<NetworkAddress>) {
+        synchronized(lock) {
+            addresses = newAddresses
+            if (connected && reportedScreen != null) reportAddresses()
         }
     }
 
@@ -100,16 +111,29 @@ class ViewerSession(
 
     private fun reportScreen(current: ScreenSize) {
         when (reportedScreen) {
-            null -> link.sendHello(current)
+            null -> introduce(current)
             current -> return
             else -> link.sendScreenChanged(current)
         }
         reportedScreen = current
     }
 
+    private fun introduce(current: ScreenSize) {
+        link.sendHello(current)
+        link.sendDeviceName(deviceName)
+        reportAddresses()
+    }
+
+    private fun reportAddresses() {
+        if (addresses == reportedAddresses) return
+        link.sendAddresses(addresses)
+        reportedAddresses = addresses
+    }
+
     private fun endConnection() {
         connected = false
         reportedScreen = null
+        reportedAddresses = null
         keyframeRequests.reset()
         decoder.release()
         streamFormat = null

@@ -38,6 +38,23 @@ object MessageEncoder {
             put(message.key.toByte())
             put(message.modifiers.toByte())
         }
+        is Message.Addresses -> frame(Wire.TYPE_ADDRESSES, 3 + message.addresses.sumOf { 1 + it.size }) {
+            putShort(message.port.toShort())
+            put(message.addresses.size.toByte())
+            message.addresses.forEach { address ->
+                val family = if (address.size == Message.Addresses.IPV4_SIZE) {
+                    Message.Addresses.FAMILY_IPV4
+                } else {
+                    Message.Addresses.FAMILY_IPV6
+                }
+                put(family.toByte())
+                put(address)
+            }
+        }
+        is Message.DeviceName -> {
+            val name = message.name.encodeToByteArray()
+            frame(Wire.TYPE_DEVICE_NAME, name.size) { put(name) }
+        }
         is Message.StreamStart -> frame(Wire.TYPE_STREAM_START, 8) {
             putInt(message.widthPixels)
             putInt(message.heightPixels)
@@ -46,6 +63,26 @@ object MessageEncoder {
             put(message.flags.toByte())
             putLong(message.presentationTimeMicros)
             put(message.data)
+        }
+        is Message.AuthHello -> frame(Wire.TYPE_AUTH_HELLO, 1 + Wire.ID_SIZE + Wire.NONCE_SIZE) {
+            put(message.protocolVersion.toByte())
+            put(message.macId)
+            put(message.macNonce)
+        }
+        is Message.AuthChallenge -> frame(Wire.TYPE_AUTH_CHALLENGE, Wire.ID_SIZE + Wire.NONCE_SIZE + Wire.PROOF_SIZE) {
+            put(message.deviceId)
+            put(message.phoneNonce)
+            put(message.phoneProof)
+        }
+        is Message.AuthProof -> frame(Wire.TYPE_AUTH_PROOF, Wire.PROOF_SIZE) {
+            put(message.macProof)
+        }
+        is Message.AuthRejected -> frame(Wire.TYPE_AUTH_REJECTED, 1) {
+            put(message.reason.toByte())
+        }
+        is Message.Sealed -> frame(Wire.TYPE_SEALED, Wire.COUNTER_SIZE + message.box.size) {
+            putLong(message.counter)
+            put(message.box)
         }
     }
 

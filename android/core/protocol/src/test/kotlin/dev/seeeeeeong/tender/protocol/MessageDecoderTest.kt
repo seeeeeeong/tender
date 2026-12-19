@@ -93,7 +93,7 @@ class MessageDecoderTest {
     @Test
     fun skipsUnknownTypes() {
         val unknown = byteArrayOf(0x7F, 0, 0, 0, 3, 1, 2, 3)
-        val emptyUnknown = byteArrayOf(0x20, 0, 0, 0, 0)
+        val emptyUnknown = byteArrayOf(0x7E, 0, 0, 0, 0)
         val bytes = unknown + MessageEncoder.encode(streamStart) + emptyUnknown + MessageEncoder.encode(frame)
         assertEquals(listOf(streamStart, frame), MessageDecoder().feed(bytes))
     }
@@ -123,5 +123,62 @@ class MessageDecoderTest {
     fun rejectsKnownTypeWithWrongPayloadLength() {
         val shortStreamStart = byteArrayOf(Wire.TYPE_STREAM_START.toByte(), 0, 0, 0, 4, 0, 0, 0, 1)
         assertFailsWith<ProtocolException> { MessageDecoder().feed(shortStreamStart) }
+    }
+
+    @Test
+    fun decodesStageSevenMessagesSplitAcrossChunks() {
+        val messages = listOf(
+            Message.AuthHello(2, ByteArray(16) { 1 }, ByteArray(32) { 2 }),
+            Message.AuthChallenge(ByteArray(16) { 3 }, ByteArray(32) { 4 }, ByteArray(32) { 5 }),
+            Message.AuthProof(ByteArray(32) { 6 }),
+            Message.AuthRejected(Message.AuthRejected.REASON_UNKNOWN_MAC),
+            Message.Sealed(Long.MAX_VALUE, ByteArray(40) { 7 }),
+            Message.DeviceName("갤럭시 Fold"),
+            Message.Addresses(7420, emptyList()),
+            Message.Addresses(65535, listOf(byteArrayOf(100, 64, 0, 1), ByteArray(16) { 8 })),
+        )
+        val bytes = messages.map(MessageEncoder::encode).reduce(ByteArray::plus)
+        val decoder = MessageDecoder()
+        val decoded = bytes.toList().chunked(5).flatMap { decoder.feed(it.toByteArray()) }
+        assertEquals(messages, decoded)
+    }
+
+    @Test
+    fun rejectsAddressesWithUnknownFamily() {
+        val bytes = byteArrayOf(Wire.TYPE_ADDRESSES.toByte(), 0, 0, 0, 8, 0x1C, 0xFC.toByte(), 1, 5, 1, 2, 3, 4)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
+    }
+
+    @Test
+    fun rejectsAddressesWithMissingEntries() {
+        val bytes = byteArrayOf(Wire.TYPE_ADDRESSES.toByte(), 0, 0, 0, 8, 0x1C, 0xFC.toByte(), 2, 4, 1, 2, 3, 4)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
+    }
+
+    @Test
+    fun rejectsAddressesWithTrailingBytes() {
+        val bytes = byteArrayOf(Wire.TYPE_ADDRESSES.toByte(), 0, 0, 0, 9, 0x1C, 0xFC.toByte(), 1, 4, 1, 2, 3, 4, 0)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
+    }
+
+    @Test
+    fun rejectsSealedShorterThanCounterAndTag() {
+        val bytes = byteArrayOf(Wire.TYPE_SEALED.toByte(), 0, 0, 0, 23) + ByteArray(23)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
+    }
+
+    @Test
+    fun rejectsAuthHelloWithWrongLength() {
+        val bytes = byteArrayOf(Wire.TYPE_AUTH_HELLO.toByte(), 0, 0, 0, 48) + ByteArray(48)
+        assertFailsWith<ProtocolException> { MessageDecoder().feed(bytes) }
+    }
+
+    @Test
+    fun decodeExactlyRejectsLengthMismatch() {
+        val encoded = MessageEncoder.encode(streamStart)
+        assertEquals(streamStart, MessageDecoder.decodeExactly(encoded))
+        assertFailsWith<ProtocolException> { MessageDecoder.decodeExactly(encoded + byteArrayOf(0)) }
+        assertFailsWith<ProtocolException> { MessageDecoder.decodeExactly(encoded.copyOf(encoded.size - 1)) }
+        assertFailsWith<ProtocolException> { MessageDecoder.decodeExactly(byteArrayOf(1, 0)) }
     }
 }

@@ -5,6 +5,8 @@ interface MacLinkPort {
     fun close()
     fun sendHello(screen: ScreenSize)
     fun sendScreenChanged(screen: ScreenSize)
+    fun sendDeviceName(name: String)
+    fun sendAddresses(addresses: List<NetworkAddress>)
     fun sendFrameRendered(presentationTimeMicros: Long)
     fun sendKeyframeRequest()
     fun sendInput(event: InputEvent)
