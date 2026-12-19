@@ -4,7 +4,7 @@ Use an Android phone (Galaxy Z Fold included) as an extended display for a Mac.
 
 ## Status
 
-Stages 1 to 4 are done, and the Mac side of stage 6 (touch input) is in place. A menu bar app connects, reconnects and shows status without a terminal. The Mac creates a HiDPI virtual display sized from the phone's screen, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
+Stages 1 to 4 are done, and the Mac sides of stage 6 (touch input) and stage 7 (pairing, encrypted link, discovery) are in place. A menu bar app pairs phones with a QR code, finds a paired phone on its own, reconnects and shows status without a terminal. The Mac creates a HiDPI virtual display sized from the phone's screen, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
 
 ## Menu bar app
 
@@ -17,14 +17,35 @@ open mac/build/Tender.app
 
 The script builds a release binary, assembles `mac/build/Tender.app` (a menu bar only app, bundle id `dev.seeeeeeong.tender`, version from `mac/VERSION`), and signs it with the `Developer ID Application: LEE SINSEONG (3U2U533484)` identity and the hardened runtime. Set `TENDER_SIGNING_IDENTITY` to sign with another identity. If signing fails or does not finish within `TENDER_SIGNING_TIMEOUT` seconds (60 by default, usually a keychain dialog asking to let `codesign` use the key), the script says why and signs ad hoc instead. The app is not notarized. Copy it to `/Applications` before turning on Launch at Login.
 
-Open the Tender app on the phone, then click the Tender icon in the menu bar:
+Open the Tender app on the phone, then click the Tender icon in the menu bar.
 
-- Type the phone's IP address (or `host:port`, the default port is 7420) and press Connect. Over USB, run `adb forward tcp:7420 tcp:7420` once and connect to `127.0.0.1`.
-- The status line shows the stream size and the latency median and p95 while streaming.
-- If the phone is not reachable yet or the connection drops, Tender keeps retrying after 1, 2 and then every 5 seconds until you press Disconnect.
-- Recent phones are listed below the address field, most recent first.
-- Screen Recording and Accessibility show whether they are allowed, with a button that opens the right System Settings pane. Grant both to `Tender`, not to the terminal.
+### Pair a phone
+
+1. Choose **Pair a Phone…**. A window shows a QR code.
+2. Scan it with the Tender app on the phone. The code holds a one time pairing key, this Mac's id and its name; the key never travels over the network.
+3. The Mac looks for the phone on the local network, on the phone's hotspot and over USB, and finishes pairing the first time the phone proves it holds the key. The window then says **Paired with** and the phone's name.
+
+Pairing again replaces the key of a phone that was already paired. **Forget** next to a phone removes it from this Mac; pair again to use it. Paired phones (id, key, name, last known addresses, last connection) are stored in the login Keychain under `dev.seeeeeeong.tender`.
+
+While a phone is streaming, a new phone finishes pairing once that stream ends.
+
+### Connect
+
+Tender connects on its own: at launch and after every drop it searches for paired phones and connects to the first one that answers. Every connection is authenticated with the pairing key and encrypted (`docs/protocol.md`). It tries these candidates at the same time, each started 250 ms after the previous one:
+
+1. Phones found with Bonjour (`_tender._tcp`) whose id matches a paired phone.
+2. The default gateway, which is the phone when the Mac is on the phone's hotspot.
+3. Addresses the phone reported last time, for example a Tailscale `100.x` address.
+4. `127.0.0.1`, for USB after `adb forward tcp:7420 tcp:7420`.
+
+- The status line shows the phone's name, the route, the stream size and the latency median and p95 while streaming.
+- If no phone answers or the connection drops, Tender keeps retrying after 1, 2 and then every 5 seconds until you press Disconnect. Connect starts the search again.
+- The phone list shows each paired phone with Streaming, its last connection, or Never connected.
+- **Connect to an Address** takes a phone IP address (or `host:port`, the default port is 7420) for networks where discovery does not reach the phone. The phone still has to be paired. Recent addresses are listed below the field.
+- Screen Recording and Accessibility show whether they are allowed, with a button that opens the right System Settings pane. Grant both to `Tender`, not to the terminal. macOS also asks once for Local Network access, which Bonjour needs.
 - Launch at Login starts Tender when you log in.
+
+An app signed ad hoc gets a new code signature with every build, so macOS may ask again for Keychain access to the paired phones after a rebuild.
 
 ## Stream to the phone from the command line
 
@@ -33,12 +54,18 @@ Open the Tender app on the phone, then click the Tender icon in the menu bar:
 Install and open the app (`android/README.md`), then from `mac/`:
 
 ```bash
+.build/debug/tender-cli pair
+.build/debug/tender-cli stream
 .build/debug/tender-cli stream --host <phone ip>
+.build/debug/tender-cli phones
+.build/debug/tender-cli forget <phone id>
 ```
 
-Over USB, run `adb forward tcp:7420 tcp:7420` first and omit `--host`.
+`pair` prints the pairing QR code in the terminal and the `tender://pair` URI, waits until a phone authenticates with it, and prints the phone's name. `stream` without `--host` searches for paired phones like the app; with `--host` it connects to that address only. `phones` lists paired phones with their ids, `forget` removes one.
 
-`--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
+The CLI uses the same Keychain items as the app. Set `TENDER_KEYCHAIN_SERVICE` to another name to keep development pairings apart from the app's.
+
+`--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events after decryption. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
 
 ## Input and windows
 
@@ -93,4 +120,4 @@ swift test
 4. Latency work (frame dropping, keyframe requests, Wi-Fi low latency lock) (done)
 5. Foldable support (posture and rotation changes, HiDPI scale)
 6. Touch input (Mac side done)
-7. Discovery and pairing (Bonjour and NSD, hotspot mode, QR pairing)
+7. Discovery and pairing (Bonjour and NSD, hotspot mode, QR pairing, authenticated and encrypted link) (Mac side done)

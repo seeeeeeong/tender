@@ -28,10 +28,23 @@ public enum ViewerEvent: Equatable, Sendable {
     case keyframeRequested
     case framesDropped(Int)
     case input(ViewerInput)
+    case phoneName(String)
+    case addresses([ViewerEndpoint])
+}
+
+public struct AuthenticatedPhone: Equatable, Sendable {
+    public let phone: DeviceID
+    public let key: PairingKey
+
+    public init(phone: DeviceID, key: PairingKey) {
+        self.phone = phone
+        self.key = key
+    }
 }
 
 public protocol ViewerLinkPort: FrameSinkPort {
-    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error>
+    func authenticate() async throws -> AuthenticatedPhone
+    func open() throws -> AsyncThrowingStream<ViewerEvent, Error>
     func announceStream(_ geometry: DisplayGeometry) throws
 }
 
@@ -43,6 +56,8 @@ public protocol ClockPort: AnyObject, Sendable {
 public protocol SessionObserverPort: AnyObject {
     func streamStarted(_ geometry: DisplayGeometry)
     func latencyMeasured(_ summary: LatencySummary)
+    func phoneNamed(_ name: String)
+    func addressesReported(_ addresses: [ViewerEndpoint])
 }
 
 public protocol SchedulerPort: AnyObject, Sendable {
@@ -53,6 +68,28 @@ public protocol SchedulerPort: AnyObject, Sendable {
 public protocol EndpointStorePort: AnyObject {
     func load() -> [ViewerEndpoint]
     func save(_ endpoints: [ViewerEndpoint])
+}
+
+public protocol PairingStorePort: AnyObject {
+    func load() throws -> [PairedPhone]
+    func save(_ phones: [PairedPhone]) throws
+}
+
+public protocol MacIdentityStorePort: AnyObject {
+    func load() throws -> DeviceID?
+    func save(_ id: DeviceID) throws
+}
+
+public protocol RandomPort: AnyObject, Sendable {
+    func bytes(count: Int) -> Data
+}
+
+public protocol NearbyPhonesPort: AnyObject, Sendable {
+    func nearbyPhones() -> [NearbyPhone]
+}
+
+public protocol GatewayPort: AnyObject, Sendable {
+    func defaultGateway() -> String?
 }
 
 public protocol InputInjectorPort: AnyObject {

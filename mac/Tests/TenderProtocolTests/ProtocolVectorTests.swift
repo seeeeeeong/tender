@@ -3,11 +3,6 @@ import XCTest
 @testable import TenderProtocol
 
 final class ProtocolVectorTests: XCTestCase {
-    private static let vectorsDirectory = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .appendingPathComponent("../../../protocol-vectors")
-        .standardizedFileURL
-
     private static let expectations: [String: TenderMessage] = [
         "hello": .hello(protocolVersion: 1, widthPixels: 2184, heightPixels: 1968, densityDpi: 374),
         "screen_changed": .screenChanged(widthPixels: 2520, heightPixels: 1080, densityDpi: 374),
@@ -23,26 +18,45 @@ final class ProtocolVectorTests: XCTestCase {
             presentationTimeMicros: 1_000_000,
             data: Data([0x00, 0x00, 0x00, 0x01, 0x65])
         ),
+        "addresses": .addresses(port: 7420, entries: [
+            Data([192, 168, 0, 10]),
+            Data([0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
+        ]),
+        "device_name": .deviceName("Galaxy Z Fold8"),
+        "auth_hello": .authHello(protocolVersion: 2, macID: Vectors.macID, macNonce: Vectors.macNonce),
+        "auth_challenge": .authChallenge(deviceID: Vectors.deviceID, phoneNonce: Vectors.phoneNonce, phoneProof: Vectors.phoneProof),
+        "auth_proof": .authProof(macProof: Vectors.macProof),
+        "auth_rejected": .authRejected(reason: RejectionReason.badProof.rawValue),
+        "sealed_stream_start": .sealed(
+            counter: 0,
+            ciphertext: Vectors.hex("75b9e74980fb4428fd97a64206"),
+            tag: Vectors.hex("a8c4daed5cf5bd8f758d6fec84a2732b")
+        ),
+        "sealed_keyframe_request": .sealed(
+            counter: 7,
+            ciphertext: Vectors.hex("9ccc5329ef"),
+            tag: Vectors.hex("5b848837d766d8ad11a92bbaeadbb061")
+        ),
     ]
 
     func testEveryVectorDecodesToExpectedMessage() throws {
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.vectorsDirectory.path)
+        let files = try FileManager.default.contentsOfDirectory(atPath: Vectors.directory.path)
             .filter { $0.hasSuffix(".hex") }
         XCTAssertEqual(Set(files.map { String($0.dropLast(4)) }), Set(Self.expectations.keys))
         for (name, expected) in Self.expectations {
             var decoder = MessageDecoder()
-            XCTAssertEqual(try decoder.append(try Self.vector(named: name)), [expected], name)
+            XCTAssertEqual(try decoder.append(try Vectors.message(named: name)), [expected], name)
         }
     }
 
     func testEncodingReproducesEveryVector() throws {
         for (name, message) in Self.expectations {
-            XCTAssertEqual(MessageEncoder.encode(message), try Self.vector(named: name), name)
+            XCTAssertEqual(MessageEncoder.encode(message), try Vectors.message(named: name), name)
         }
     }
 
     func testDecodesMessagesSplitAcrossChunks() throws {
-        let bytes = try Self.vector(named: "hello") + Self.vector(named: "video_frame")
+        let bytes = try Vectors.message(named: "hello") + Vectors.message(named: "video_frame")
         var decoder = MessageDecoder()
         var decoded = [TenderMessage]()
 
@@ -57,7 +71,7 @@ final class ProtocolVectorTests: XCTestCase {
         let unknown = Data([0x7F, 0, 0, 0, 2, 0xAB, 0xCD])
         var decoder = MessageDecoder()
 
-        let decoded = try decoder.append(unknown + Self.vector(named: "stream_start"))
+        let decoded = try decoder.append(unknown + Vectors.message(named: "stream_start"))
 
         XCTAssertEqual(decoded, [Self.expectations["stream_start"]])
     }
@@ -92,17 +106,45 @@ final class ProtocolVectorTests: XCTestCase {
         }
     }
 
+    func testRejectsAddressWithUnknownFamily() {
+        var decoder = MessageDecoder()
+
+        XCTAssertThrowsError(try decoder.append(Data([0x09, 0, 0, 0, 8, 0x1C, 0xFC, 1, 5, 1, 2, 3, 4]))) { error in
+            XCTAssertEqual(error as? MessageDecoderError, .malformedPayload(type: 0x09))
+        }
+    }
+
+    func testRejectsTruncatedAddressList() {
+        var decoder = MessageDecoder()
+
+        XCTAssertThrowsError(try decoder.append(Data([0x09, 0, 0, 0, 6, 0x1C, 0xFC, 2, 4, 1, 2]))) { error in
+            XCTAssertEqual(error as? MessageDecoderError, .malformedPayload(type: 0x09))
+        }
+    }
+
+    func testRejectsTruncatedHandshakeMessages() {
+        for type: UInt8 in [0x20, 0x21, 0x22, 0x23, 0x30] {
+            var decoder = MessageDecoder()
+
+            XCTAssertThrowsError(try decoder.append(Data([type, 0, 0, 0, 0]))) { error in
+                XCTAssertEqual(error as? MessageDecoderError, .malformedPayload(type: type))
+            }
+        }
+    }
+
+    func testDecodeSingleRejectsTrailingBytes() throws {
+        let bytes = try Vectors.message(named: "keyframe_request") + Data([0x04])
+
+        XCTAssertThrowsError(try MessageDecoder.decodeSingle(bytes)) { error in
+            XCTAssertEqual(error as? MessageDecoderError, .incompleteMessage)
+        }
+    }
+
     func testRejectsOversizedPayload() {
         var decoder = MessageDecoder()
 
         XCTAssertThrowsError(try decoder.append(Data([0x11, 0x00, 0x80, 0x00, 0x01]))) { error in
             XCTAssertEqual(error as? MessageDecoderError, .payloadTooLarge(8 * 1024 * 1024 + 1))
         }
-    }
-
-    private static func vector(named name: String) throws -> Data {
-        let text = try String(contentsOf: vectorsDirectory.appendingPathComponent("\(name).hex"), encoding: .utf8)
-        let digits = Array(text.filter(\.isHexDigit))
-        return Data(stride(from: 0, to: digits.count, by: 2).map { UInt8(String(digits[$0...$0 + 1]), radix: 16)! })
     }
 }

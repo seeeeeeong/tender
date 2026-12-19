@@ -9,8 +9,15 @@ import TenderPresentation
 @MainActor
 @Observable
 final class MenuModel {
+    private static let pixelsPerModule = 8
+
     private(set) var state: ConnectionState = .idle
     private(set) var recentEndpoints: [ViewerEndpoint] = []
+    private(set) var phones: [PairedPhone] = []
+    private(set) var invitation: PairingInvitation?
+    private(set) var pairingCode: CGImage?
+    private(set) var newlyPaired: PairedPhone?
+    private(set) var pairingProblem: String?
     private(set) var permissions: [PermissionRow] = []
     private(set) var launchesAtLogin = false
     private(set) var problem: String?
@@ -18,13 +25,19 @@ final class MenuModel {
 
     @ObservationIgnored private let assembly = TenderAssembly()
     @ObservationIgnored private let coordinator: ConnectionCoordinator
+    @ObservationIgnored private lazy var pairingWindow = PairingWindowController(model: self)
 
     init() {
         coordinator = assembly.makeConnectionCoordinator()
         coordinator.onChange = { [weak self] in
             self?.syncWithCoordinator()
         }
+        assembly.pairing.onChange = { [weak self] in
+            self?.syncWithPairing()
+        }
         syncWithCoordinator()
+        syncWithPairing()
+        coordinator.connectAutomatically()
         hostText = recentEndpoints.first.map(EndpointText.text(for:)) ?? ""
         refreshSystemStatus()
         do {
@@ -50,8 +63,47 @@ final class MenuModel {
         coordinator.connect(to: endpoint)
     }
 
+    func connectAutomatically() {
+        coordinator.connectAutomatically()
+    }
+
     func disconnect() {
         coordinator.disconnect()
+    }
+
+    func phoneRows(now: Date) -> [PairedPhoneRow] {
+        PairedPhoneRow.rows(for: phones, state: state, now: now)
+    }
+
+    var pairingPrompt: PairingPrompt {
+        PairingPrompt(invitation: invitation, newlyPaired: newlyPaired, state: state)
+    }
+
+    func showPairing() {
+        pairingWindow.show()
+    }
+
+    func beginPairing() {
+        let invitation = coordinator.beginPairing()
+        pairingCode = QRCode(encoding: invitation.uri)?.image(pixelsPerModule: Self.pixelsPerModule)
+        syncWithPairing()
+    }
+
+    func endPairing() {
+        coordinator.endPairing()
+        pairingCode = nil
+    }
+
+    func copyPairingLink() {
+        guard let invitation else {
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(invitation.uri, forType: .string)
+    }
+
+    func forget(_ phone: DeviceID) {
+        coordinator.forget(phone)
     }
 
     func refreshSystemStatus() {
@@ -91,5 +143,13 @@ final class MenuModel {
     private func syncWithCoordinator() {
         state = coordinator.state
         recentEndpoints = coordinator.recentEndpoints.endpoints
+    }
+
+    private func syncWithPairing() {
+        let pairing = assembly.pairing
+        phones = pairing.phones
+        invitation = pairing.invitation
+        newlyPaired = pairing.newlyPaired.flatMap(pairing.phone)
+        pairingProblem = pairing.problem
     }
 }

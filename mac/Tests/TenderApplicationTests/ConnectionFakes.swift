@@ -19,20 +19,27 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
     static let unreachable = DescribedError("unreachable")
 
     private let lock = NSLock()
+    private let phone: DeviceID
+    private let key: PairingKey
     private var outcomes: [LinkOutcome]
     private var events: AsyncThrowingStream<ViewerEvent, Error>.Continuation?
     private var connects = 0
     private var closes = 0
+    private var opens = 0
 
-    init(outcomes: [LinkOutcome] = []) {
+    init(outcomes: [LinkOutcome] = [], phone: DeviceID = TestPhones.fold.id, key: PairingKey = TestPhones.fold.key) {
         self.outcomes = outcomes
+        self.phone = phone
+        self.key = key
     }
 
     var connectCount: Int { lock.withLock { connects } }
     var closeCount: Int { lock.withLock { closes } }
     var isOpen: Bool { lock.withLock { events != nil } }
 
-    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error> {
+    var openCount: Int { lock.withLock { opens } }
+
+    func authenticate() async throws -> AuthenticatedPhone {
         let outcome = lock.withLock {
             connects += 1
             return outcomes.isEmpty ? .refuse(Self.unreachable) : outcomes.removeFirst()
@@ -41,10 +48,17 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
         case let .refuse(error):
             throw error
         case .accept:
-            let (stream, continuation) = AsyncThrowingStream.makeStream(of: ViewerEvent.self)
-            lock.withLock { events = continuation }
-            return stream
+            return AuthenticatedPhone(phone: phone, key: key)
         }
+    }
+
+    func open() throws -> AsyncThrowingStream<ViewerEvent, Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: ViewerEvent.self)
+        lock.withLock {
+            opens += 1
+            events = continuation
+        }
+        return stream
     }
 
     func send(_ event: ViewerEvent) {
@@ -72,23 +86,30 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
 }
 
 @MainActor
-final class FakeSessionFactory: ViewerSessionFactory {
+final class FakeSessionFactory: ViewerSessionFactory, ViewerLinkFactory {
     let link: ControlledViewerLink
+    var links: [PhoneRoute: ControlledViewerLink] = [:]
     let display = SpyVirtualDisplay()
     let clock = ManualClock(now: 100)
     var failure: Error?
-    private(set) var requested: [ViewerEndpoint] = []
+    private(set) var requestedRoutes: [PhoneRoute] = []
+    private(set) var credentials: [LinkCredentials] = []
 
     init(link: ControlledViewerLink) {
         self.link = link
     }
 
-    func makeSession(for endpoint: ViewerEndpoint, observer: SessionObserverPort) throws -> ViewerSession {
-        requested.append(endpoint)
+    func makeLink(to route: PhoneRoute, credentials: LinkCredentials) throws -> ViewerLinkPort {
+        requestedRoutes.append(route)
+        self.credentials.append(credentials)
         if let failure {
             throw failure
         }
-        return ViewerSession(
+        return links[route] ?? link
+    }
+
+    func makeSession(on link: ViewerLinkPort, observer: SessionObserverPort) -> ViewerSession {
+        ViewerSession(
             display: display,
             source: SpyFrameSource(),
             link: link,

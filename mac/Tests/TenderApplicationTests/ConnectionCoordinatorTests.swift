@@ -15,7 +15,15 @@ final class ConnectionCoordinatorTests: XCTestCase {
     private var factory: FakeSessionFactory!
     private var scheduler: ManualScheduler!
     private var store = InMemoryEndpointStore()
+    private var pairingStore = InMemoryPairingStore([TestPhones.fold])
+    private var pairing: PairingService!
+    private let nearby = FakeNearbyPhones()
+    private let gateway = FakeGateway()
     private var coordinator: ConnectionCoordinator!
+
+    private var foldOverWiFi: ConnectedPhone {
+        ConnectedPhone(id: TestPhones.fold.id, name: "Fold", route: .address(phone))
+    }
 
     override func setUp() async throws {
         makeCoordinator(outcomes: [])
@@ -30,12 +38,12 @@ final class ConnectionCoordinatorTests: XCTestCase {
 
         coordinator.connect(to: phone)
 
-        XCTAssertEqual(coordinator.state, .connecting(phone))
+        XCTAssertEqual(coordinator.state, .connecting(.host(phone)))
         try await waitUntil { self.link.isOpen }
-        XCTAssertEqual(coordinator.state, .connecting(phone))
+        XCTAssertEqual(coordinator.state, .connecting(.host(phone)))
         link.send(.screen(unfolded))
-        try await waitUntil { self.coordinator.state == .streaming(self.phone, stream: self.unfoldedGeometry, latency: nil) }
-        XCTAssertEqual(factory.requested, [phone])
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.unfoldedGeometry, latency: nil) }
+        XCTAssertEqual(factory.requestedRoutes, [.address(phone)])
     }
 
     func testStreamingStateCarriesLatestLatency() async throws {
@@ -57,11 +65,11 @@ final class ConnectionCoordinatorTests: XCTestCase {
         coordinator.connect(to: phone)
 
         try await waitUntil { self.scheduler.requestedDelays.count == 1 }
-        XCTAssertEqual(coordinator.state, .failed(phone, reason: "unreachable", retryAt: start.addingTimeInterval(1)))
+        XCTAssertEqual(coordinator.state, .failed(.host(phone), reason: "unreachable", retryAt: start.addingTimeInterval(1)))
 
         scheduler.advance(by: 1)
         try await waitUntil { self.scheduler.requestedDelays.count == 2 }
-        XCTAssertEqual(coordinator.state, .failed(phone, reason: "unreachable", retryAt: start.addingTimeInterval(3)))
+        XCTAssertEqual(coordinator.state, .failed(.host(phone), reason: "unreachable", retryAt: start.addingTimeInterval(3)))
 
         scheduler.advance(by: 2)
         try await waitUntil { self.scheduler.requestedDelays.count == 3 }
@@ -70,7 +78,7 @@ final class ConnectionCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(scheduler.requestedDelays, [1, 2, 5, 5])
         XCTAssertEqual(link.connectCount, 4)
-        XCTAssertEqual(coordinator.state, .failed(phone, reason: "unreachable", retryAt: start.addingTimeInterval(13)))
+        XCTAssertEqual(coordinator.state, .failed(.host(phone), reason: "unreachable", retryAt: start.addingTimeInterval(13)))
     }
 
     func testDoesNotRetryBeforeTheBackoffElapses() async throws {
@@ -95,7 +103,7 @@ final class ConnectionCoordinatorTests: XCTestCase {
         link.drop(with: DescribedError("connection reset"))
 
         try await waitUntil { self.scheduler.requestedDelays == [1, 1] }
-        XCTAssertEqual(coordinator.state, .failed(phone, reason: "connection reset", retryAt: start.addingTimeInterval(2)))
+        XCTAssertEqual(coordinator.state, .failed(.host(phone), reason: "connection reset", retryAt: start.addingTimeInterval(2)))
         XCTAssertTrue(factory.display.destroyed)
 
         scheduler.advance(by: 1)
@@ -115,17 +123,17 @@ final class ConnectionCoordinatorTests: XCTestCase {
         try await waitUntil { self.scheduler.requestedDelays == [1] }
         XCTAssertEqual(
             coordinator.state,
-            .failed(phone, reason: ConnectionCoordinator.closedByPhoneReason, retryAt: start.addingTimeInterval(1))
+            .failed(.host(phone), reason: ConnectionCoordinator.closedByPhoneReason, retryAt: start.addingTimeInterval(1))
         )
     }
 
-    func testSessionThatCannotBeCreatedIsAFailure() async throws {
+    func testLinkThatCannotBeCreatedIsAFailure() async throws {
         factory.failure = DescribedError("bad port")
 
         coordinator.connect(to: phone)
 
         try await waitUntil { self.scheduler.requestedDelays == [1] }
-        XCTAssertEqual(coordinator.state, .failed(phone, reason: "bad port", retryAt: start.addingTimeInterval(1)))
+        XCTAssertEqual(coordinator.state, .failed(.host(phone), reason: "bad port", retryAt: start.addingTimeInterval(1)))
         XCTAssertEqual(link.connectCount, 0)
     }
 
@@ -169,10 +177,10 @@ final class ConnectionCoordinatorTests: XCTestCase {
 
         coordinator.connect(to: otherPhone)
 
-        try await waitUntil { self.factory.requested.count == 2 }
+        try await waitUntil { self.factory.requestedRoutes.count == 2 }
         try await waitUntil { self.scheduler.requestedDelays == [1] }
-        XCTAssertEqual(factory.requested, [phone, otherPhone])
-        XCTAssertEqual(coordinator.state.endpoint, otherPhone)
+        XCTAssertEqual(factory.requestedRoutes, [.address(phone), .address(otherPhone)])
+        XCTAssertEqual(coordinator.target, .host(otherPhone))
         XCTAssertTrue(factory.display.destroyed)
     }
 
@@ -203,6 +211,178 @@ final class ConnectionCoordinatorTests: XCTestCase {
         XCTAssertEqual(notifications, 3)
     }
 
+    func testAutomaticConnectionUsesDiscoveredRoutesOfPairedPhones() async throws {
+        let bonjour = PhoneRoute.service(name: "Fold", domain: "local.")
+        nearby.phones = [NearbyPhone(id: TestPhones.fold.id, route: bonjour)]
+        gateway.gateway = "192.168.43.1"
+        makeCoordinator(outcomes: [])
+        let winner = ControlledViewerLink(outcomes: [.accept])
+        factory.links[bonjour] = winner
+
+        coordinator.connectAutomatically()
+
+        XCTAssertEqual(coordinator.state, .connecting(.pairedPhones))
+        try await waitUntil { winner.isOpen }
+        winner.send(.screen(unfolded))
+        let expected = ConnectedPhone(id: TestPhones.fold.id, name: "Fold", route: bonjour)
+        try await waitUntil { self.coordinator.state == .streaming(expected, stream: self.unfoldedGeometry, latency: nil) }
+        XCTAssertEqual(factory.requestedRoutes, [bonjour, .address(ViewerEndpoint(host: "192.168.43.1")), .usb])
+        XCTAssertEqual(factory.credentials.first?.knownKeys, [TestPhones.fold.id: TestPhones.fold.key])
+        XCTAssertEqual(factory.credentials.first?.pendingKeys, [])
+        XCTAssertEqual(pairing.phone(TestPhones.fold.id)?.lastConnected, start)
+    }
+
+    func testAutomaticConnectionWithoutPairedPhonesExplainsWhy() async throws {
+        pairingStore = InMemoryPairingStore()
+        makeCoordinator(outcomes: [])
+
+        coordinator.connectAutomatically()
+
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(
+            coordinator.state,
+            .failed(.pairedPhones, reason: PhoneConnectorError.noPairedPhone.localizedDescription, retryAt: start.addingTimeInterval(1))
+        )
+        XCTAssertEqual(factory.requestedRoutes, [])
+    }
+
+    func testAutomaticConnectionReportsMissingPhoneRatherThanOneRouteError() async throws {
+        coordinator.connectAutomatically()
+
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(
+            coordinator.state,
+            .failed(.pairedPhones, reason: PhoneConnectorError.noPhoneFound.localizedDescription, retryAt: start.addingTimeInterval(1))
+        )
+    }
+
+    func testRejectionByThePhoneIsReported() async throws {
+        makeCoordinator(outcomes: [.refuse(LinkError.rejected(.unknownMac))])
+
+        coordinator.connectAutomatically()
+
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(
+            coordinator.state,
+            .failed(.pairedPhones, reason: LinkError.rejected(.unknownMac).localizedDescription, retryAt: start.addingTimeInterval(1))
+        )
+    }
+
+    func testPhoneNameAndAddressesUpdateThePairingRecord() async throws {
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connect(to: phone)
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+        let addresses = [ViewerEndpoint(host: "192.168.0.10"), ViewerEndpoint(host: "100.64.0.2")]
+
+        link.send(.phoneName("Galaxy Z Fold8"))
+        link.send(.addresses(addresses))
+
+        try await waitUntil { self.pairing.phone(TestPhones.fold.id)?.addresses == addresses }
+        XCTAssertEqual(pairing.phone(TestPhones.fold.id)?.name, "Galaxy Z Fold8")
+        XCTAssertEqual(pairingStore.phones.first?.name, "Galaxy Z Fold8")
+        guard case let .streaming(connected, _, _) = coordinator.state else {
+            return XCTFail("not streaming")
+        }
+        XCTAssertEqual(connected.name, "Galaxy Z Fold8")
+    }
+
+    func testReportedAddressesBecomeRoutesOnTheNextSearch() async throws {
+        pairingStore = InMemoryPairingStore([
+            PairedPhone(id: TestPhones.fold.id, key: TestPhones.fold.key, name: "Fold", addresses: [ViewerEndpoint(host: "100.64.0.2")]),
+        ])
+        makeCoordinator(outcomes: [])
+
+        coordinator.connectAutomatically()
+
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(factory.requestedRoutes, [.address(ViewerEndpoint(host: "100.64.0.2")), .usb])
+    }
+
+    func testPairingSearchesUnpairedPhonesWithThePendingKeyOnly() async throws {
+        let newcomerRoute = PhoneRoute.service(name: "New", domain: "local.")
+        nearby.phones = [
+            NearbyPhone(id: TestPhones.fold.id, route: .service(name: "Fold", domain: "local.")),
+            NearbyPhone(id: TestPhones.newcomer, route: newcomerRoute),
+        ]
+        makeCoordinator(outcomes: [])
+
+        let invitation = coordinator.beginPairing()
+
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(factory.requestedRoutes, [newcomerRoute, .usb])
+        XCTAssertEqual(factory.credentials.first?.knownKeys, [:])
+        XCTAssertEqual(factory.credentials.first?.pendingKeys, [invitation.key])
+        XCTAssertEqual(
+            coordinator.state,
+            .failed(.pairedPhones, reason: PhoneConnectorError.noPhoneScanned.localizedDescription, retryAt: start.addingTimeInterval(1))
+        )
+    }
+
+    func testPhoneThatAuthenticatesWithThePendingKeyIsPairedAndStreams() async throws {
+        let newcomerRoute = PhoneRoute.service(name: "New", domain: "local.")
+        nearby.phones = [NearbyPhone(id: TestPhones.newcomer, route: newcomerRoute)]
+        makeCoordinator(outcomes: [])
+        let invitation = pairing.beginPairing()
+        let newcomer = ControlledViewerLink(outcomes: [.accept], phone: TestPhones.newcomer, key: invitation.key)
+        factory.links[newcomerRoute] = newcomer
+
+        coordinator.connectAutomatically()
+
+        try await waitUntil { newcomer.isOpen }
+        XCTAssertEqual(pairing.newlyPaired, TestPhones.newcomer)
+        XCTAssertNil(pairing.invitation)
+        XCTAssertEqual(pairingStore.phones.map(\.id), [TestPhones.fold.id, TestPhones.newcomer])
+        newcomer.send(.screen(unfolded))
+        let expected = ConnectedPhone(id: TestPhones.newcomer, name: PairedPhone.unnamed, route: newcomerRoute)
+        try await waitUntil { self.coordinator.state == .streaming(expected, stream: self.unfoldedGeometry, latency: nil) }
+    }
+
+    func testEndingPairingSearchesForPairedPhonesAgain() async throws {
+        makeCoordinator(outcomes: [])
+        _ = coordinator.beginPairing()
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+
+        coordinator.endPairing()
+
+        try await waitUntil { self.factory.credentials.count == 2 }
+        XCTAssertEqual(factory.credentials.last?.knownKeys, [TestPhones.fold.id: TestPhones.fold.key])
+        XCTAssertEqual(factory.credentials.last?.pendingKeys, [])
+    }
+
+    func testPairingWhileStreamingKeepsTheStream() async throws {
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connectAutomatically()
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+
+        _ = coordinator.beginPairing()
+        try await settle()
+
+        XCTAssertTrue(isStreaming)
+        XCTAssertEqual(link.connectCount, 1)
+    }
+
+    func testForgettingTheStreamingPhoneDropsIt() async throws {
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connectAutomatically()
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+
+        coordinator.forget(TestPhones.fold.id)
+
+        try await waitUntil { self.factory.display.destroyed }
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+        XCTAssertEqual(pairingStore.phones, [])
+        XCTAssertEqual(
+            coordinator.state,
+            .failed(.pairedPhones, reason: PhoneConnectorError.noPairedPhone.localizedDescription, retryAt: start.addingTimeInterval(1))
+        )
+    }
+
     private var isStreaming: Bool {
         if case .streaming = coordinator.state {
             return true
@@ -221,8 +401,11 @@ final class ConnectionCoordinatorTests: XCTestCase {
         link = ControlledViewerLink(outcomes: outcomes)
         factory = FakeSessionFactory(link: link)
         scheduler = ManualScheduler(now: start)
+        pairing = makePairing(store: pairingStore)
         coordinator = ConnectionCoordinator(
+            connector: PhoneConnector(pairing: pairing, links: factory, nearby: nearby, gateway: gateway, scheduler: scheduler, stagger: 0),
             sessions: factory,
+            pairing: pairing,
             scheduler: scheduler,
             store: store,
             displayName: "Tender"

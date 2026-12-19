@@ -1,29 +1,47 @@
+import Foundation
 import TenderAdapters
 import TenderApplication
 import TenderDomain
 
 @MainActor
-public final class TenderAssembly: ViewerSessionFactory {
+public final class TenderAssembly: ViewerSessionFactory, ViewerLinkFactory {
     public static let displayName = "Tender"
+    public static let keychainServiceVariable = "TENDER_KEYCHAIN_SERVICE"
+
+    public let pairing: PairingService
 
     private let windows = WindowShuttle(arranger: AXWindowArranger(), layout: ScreenDisplayLayout())
     private let hotkeys = CarbonHotkeys()
+    private let random = SecureRandom()
+    private let nearby = BonjourPhoneBrowser()
+    private let gateway = SystemGateway()
+    private let scheduler = SystemScheduler()
     private let decorateLink: (ViewerLinkPort) -> ViewerLinkPort
 
     public init(decorateLink: @escaping (ViewerLinkPort) -> ViewerLinkPort = { $0 }) {
         self.decorateLink = decorateLink
+        let service = ProcessInfo.processInfo.environment[Self.keychainServiceVariable] ?? KeychainPairingStore.defaultService
+        pairing = PairingService(
+            store: KeychainPairingStore(service: service),
+            identity: KeychainMacIdentityStore(service: service),
+            random: random,
+            macName: Host.current().localizedName ?? "Mac"
+        )
     }
 
     public func bindWindowShortcuts() throws {
         try windows.bindShortcuts(to: hotkeys)
     }
 
-    public func makeSession(for endpoint: ViewerEndpoint, observer: SessionObserverPort) throws -> ViewerSession {
-        let link = try TCPViewerLink(host: endpoint.host, port: endpoint.port)
-        return ViewerSession(
+    public func makeLink(to route: PhoneRoute, credentials: LinkCredentials) throws -> ViewerLinkPort {
+        decorateLink(try TCPViewerLink(route: route, credentials: credentials, random: random))
+    }
+
+    public func makeSession(on link: ViewerLinkPort, observer: SessionObserverPort) -> ViewerSession {
+        ViewerSession(
             display: CGVirtualDisplayAdapter(),
             source: ScreenCaptureFrameSource(),
-            link: decorateLink(link),
+            link: link,
             clock: HostClock(),
             observer: observer,
             injector: CGEventInputInjector(),
@@ -31,10 +49,16 @@ public final class TenderAssembly: ViewerSessionFactory {
         )
     }
 
+    public func makeConnector() -> PhoneConnector {
+        PhoneConnector(pairing: pairing, links: self, nearby: nearby, gateway: gateway, scheduler: scheduler)
+    }
+
     public func makeConnectionCoordinator(store: EndpointStorePort = UserDefaultsEndpointStore()) -> ConnectionCoordinator {
         ConnectionCoordinator(
+            connector: makeConnector(),
             sessions: self,
-            scheduler: SystemScheduler(),
+            pairing: pairing,
+            scheduler: scheduler,
             store: store,
             displayName: Self.displayName
         )

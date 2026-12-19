@@ -10,7 +10,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "TenderDomain"),
-        .target(name: "TenderProtocol"),
+        .target(
+            name: "TenderProtocol",
+            linkerSettings: [.linkedFramework("CryptoKit")]
+        ),
         .target(
             name: "TenderApplication",
             dependencies: ["TenderDomain"]
@@ -31,6 +34,9 @@ let package = Package(
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
+                .linkedFramework("Security"),
+                .linkedFramework("SystemConfiguration"),
+                .linkedFramework("CoreImage"),
             ]
         ),
         .target(
@@ -43,7 +49,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "TenderCLI",
-            dependencies: ["TenderComposition", "TenderApplication", "TenderAdapters"],
+            dependencies: ["TenderComposition", "TenderPresentation", "TenderApplication", "TenderAdapters"],
             linkerSettings: [.linkedFramework("AppKit")]
         ),
         .executableTarget(
@@ -65,7 +71,7 @@ let package = Package(
         ),
         .testTarget(
             name: "TenderAdaptersTests",
-            dependencies: ["TenderAdapters"]
+            dependencies: ["TenderAdapters", "TenderProtocol"]
         ),
         .testTarget(
             name: "TenderPresentationTests",

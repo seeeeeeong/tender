@@ -35,8 +35,7 @@ public final class ViewerSession {
         self.windows = windows
     }
 
-    public func run(displayName: String) async throws {
-        let events = try await link.connect()
+    public func run(_ events: AsyncThrowingStream<ViewerEvent, Error>, displayName: String) async throws {
         latencyWindowStart = clock.now()
         do {
             for try await event in events {
@@ -68,6 +67,10 @@ public final class ViewerSession {
                 return
             }
             input.dispatch(viewerInput, through: StreamMapping(displayFrame: frame, streamWidthPixels: geometry.widthPixels))
+        case let .phoneName(name):
+            await observer.phoneNamed(name)
+        case let .addresses(addresses):
+            await observer.addressesReported(addresses)
         }
     }
 

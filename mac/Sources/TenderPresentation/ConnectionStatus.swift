@@ -22,21 +22,39 @@ public struct ConnectionStatus: Equatable {
             details = []
             symbol = .idle
             isActive = false
-        case let .connecting(endpoint):
-            title = "Connecting to \(EndpointText.text(for: endpoint))"
+        case let .connecting(target):
+            title = Self.searching(for: target)
             details = []
             symbol = .connecting
             isActive = true
-        case let .streaming(endpoint, stream, latency):
-            title = "Streaming to \(EndpointText.text(for: endpoint))"
-            details = [Self.size(of: stream), Self.latency(latency)]
+        case let .streaming(phone, stream, latency):
+            title = "Streaming to \(phone.name)"
+            details = [RouteText.text(for: phone.route), Self.size(of: stream), Self.latency(latency)]
             symbol = .streaming
             isActive = true
-        case let .failed(endpoint, reason, retryAt):
-            title = "Waiting for \(EndpointText.text(for: endpoint))"
+        case let .failed(target, reason, retryAt):
+            title = Self.waiting(for: target)
             details = [reason, Self.retry(at: retryAt, now: now)]
             symbol = .failed
             isActive = true
+        }
+    }
+
+    private static func searching(for target: ConnectionTarget) -> String {
+        switch target {
+        case .pairedPhones:
+            return "Looking for your phone"
+        case let .host(endpoint):
+            return "Connecting to \(EndpointText.text(for: endpoint))"
+        }
+    }
+
+    private static func waiting(for target: ConnectionTarget) -> String {
+        switch target {
+        case .pairedPhones:
+            return "Waiting for your phone"
+        case let .host(endpoint):
+            return "Waiting for \(EndpointText.text(for: endpoint))"
         }
     }
 

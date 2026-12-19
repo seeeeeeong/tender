@@ -5,15 +5,23 @@ struct MenuContent: View {
     private static let permissionRefreshInterval: Duration = .seconds(2)
 
     @Bindable var model: MenuModel
+    @State private var showsAdvanced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             status
             Divider()
-            connection
-            if !model.recentEndpoints.isEmpty {
-                recents
+            phones
+            DisclosureGroup("Connect to an Address", isExpanded: $showsAdvanced) {
+                VStack(alignment: .leading, spacing: 8) {
+                    connection
+                    if !model.recentEndpoints.isEmpty {
+                        recents
+                    }
+                }
+                .padding(.top, 6)
             }
+            .font(.callout)
             Divider()
             shortcuts
             Divider()
@@ -46,18 +54,54 @@ struct MenuContent: View {
         }
     }
 
+    private var phones: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(model.phoneRows(now: context.date)) { row in
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: row.isStreaming ? "iphone.radiowaves.left.and.right" : "iphone")
+                                .foregroundStyle(row.isStreaming ? .green : .secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.name)
+                                Text(row.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Forget") {
+                                model.forget(row.id)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            if model.phones.isEmpty {
+                Text("No paired phones yet")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Pair a Phone…", action: model.showPairing)
+                Spacer()
+                if ConnectionStatus(state: model.state, now: .now).isActive {
+                    Button("Disconnect", action: model.disconnect)
+                } else {
+                    Button("Connect", action: model.connectAutomatically)
+                        .disabled(model.phones.isEmpty)
+                }
+            }
+        }
+    }
+
     private var connection: some View {
         HStack {
             TextField("Phone IP address", text: $model.hostText)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(model.connectToTypedHost)
-            if ConnectionStatus(state: model.state, now: .now).isActive {
-                Button("Disconnect", action: model.disconnect)
-            } else {
-                Button("Connect", action: model.connectToTypedHost)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.typedEndpoint == nil)
-            }
+            Button("Connect", action: model.connectToTypedHost)
+                .disabled(model.typedEndpoint == nil)
         }
     }
 

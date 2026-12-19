@@ -3,6 +3,7 @@ import Foundation
 public enum MessageDecoderError: Error, Equatable {
     case payloadTooLarge(Int)
     case malformedPayload(type: UInt8)
+    case incompleteMessage
 }
 
 public struct MessageDecoder {
@@ -34,6 +35,15 @@ public struct MessageDecoder {
         }
         buffer.removeFirst(offset)
         return messages
+    }
+
+    public static func decodeSingle(_ data: Data) throws -> TenderMessage? {
+        var decoder = MessageDecoder()
+        let messages = try decoder.append(data)
+        guard decoder.buffer.isEmpty, messages.count <= 1 else {
+            throw MessageDecoderError.incompleteMessage
+        }
+        return messages.first
     }
 
     private static func decode(type rawType: UInt8, payload: ArraySlice<UInt8>) throws -> TenderMessage? {
@@ -78,6 +88,13 @@ public struct MessageDecoder {
             return .textInput(text)
         case .keyInput:
             return .keyInput(key: reader.readUInt8(), modifiers: reader.readUInt8())
+        case .addresses:
+            return try addresses(from: &reader, rawType: rawType)
+        case .deviceName:
+            guard let name = String(bytes: reader.readRemaining(), encoding: .utf8) else {
+                throw MessageDecoderError.malformedPayload(type: rawType)
+            }
+            return .deviceName(name)
         case .streamStart:
             return .streamStart(widthPixels: reader.readUInt32(), heightPixels: reader.readUInt32())
         case .videoFrame:
@@ -86,7 +103,49 @@ public struct MessageDecoder {
                 presentationTimeMicros: reader.readUInt64(),
                 data: reader.readRemaining()
             )
+        case .authHello:
+            return .authHello(
+                protocolVersion: reader.readUInt8(),
+                macID: reader.read(count: TenderMessage.identifierLength),
+                macNonce: reader.read(count: TenderMessage.nonceLength)
+            )
+        case .authChallenge:
+            return .authChallenge(
+                deviceID: reader.read(count: TenderMessage.identifierLength),
+                phoneNonce: reader.read(count: TenderMessage.nonceLength),
+                phoneProof: reader.read(count: TenderMessage.proofLength)
+            )
+        case .authProof:
+            return .authProof(macProof: reader.read(count: TenderMessage.proofLength))
+        case .authRejected:
+            return .authRejected(reason: reader.readUInt8())
+        case .sealed:
+            let counter = reader.readUInt64()
+            let ciphertext = reader.read(count: reader.remaining - TenderMessage.tagLength)
+            return .sealed(counter: counter, ciphertext: ciphertext, tag: reader.readRemaining())
         }
+    }
+
+    private static func addresses(from reader: inout ByteReader, rawType: UInt8) throws -> TenderMessage {
+        let port = reader.readUInt16()
+        let count = Int(reader.readUInt8())
+        var entries = [Data]()
+        for _ in 0..<count {
+            guard reader.remaining >= 1 else {
+                throw MessageDecoderError.malformedPayload(type: rawType)
+            }
+            let length: Int
+            switch reader.readUInt8() {
+            case 4: length = 4
+            case 6: length = 16
+            default: throw MessageDecoderError.malformedPayload(type: rawType)
+            }
+            guard reader.remaining >= length else {
+                throw MessageDecoderError.malformedPayload(type: rawType)
+            }
+            entries.append(reader.read(count: length))
+        }
+        return .addresses(port: port, entries: entries)
     }
 
     private static func minimumPayloadLength(of type: MessageType) -> Int {
@@ -99,8 +158,15 @@ public struct MessageDecoder {
         case .scroll: 12
         case .textInput: 0
         case .keyInput: 2
+        case .addresses: 3
+        case .deviceName: 0
         case .streamStart: 8
         case .videoFrame: 9
+        case .authHello: 1 + TenderMessage.identifierLength + TenderMessage.nonceLength
+        case .authChallenge: TenderMessage.identifierLength + TenderMessage.nonceLength + TenderMessage.proofLength
+        case .authProof: TenderMessage.proofLength
+        case .authRejected: 1
+        case .sealed: 8 + TenderMessage.tagLength
         }
     }
 }
@@ -131,6 +197,11 @@ struct ByteReader {
 
     mutating func readUInt64() -> UInt64 {
         readBigEndian(byteCount: 8)
+    }
+
+    mutating func read(count: Int) -> Data {
+        defer { index += count }
+        return Data(bytes[index..<index + count])
     }
 
     mutating func readRemaining() -> Data {

@@ -9,16 +9,28 @@ final class TracingViewerLink: ViewerLinkPort, @unchecked Sendable {
         self.inner = inner
     }
 
-    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error> {
-        let events = try await inner.connect()
+    func authenticate() async throws -> AuthenticatedPhone {
+        let phone = try await inner.authenticate()
+        Self.trace("authenticated phone \(phone.phone.hex)", since: startedAt)
+        return phone
+    }
+
+    func open() throws -> AsyncThrowingStream<ViewerEvent, Error> {
+        let events = try inner.open()
         let startedAt = startedAt
-        return AsyncThrowingStream {
-            var iterator = events.makeAsyncIterator()
-            while let event = try await iterator.next() {
-                Self.trace("event \(event)", since: startedAt)
-                return event
+        return AsyncThrowingStream { continuation in
+            let forwarding = Task {
+                do {
+                    for try await event in events {
+                        Self.trace("event \(event)", since: startedAt)
+                        continuation.yield(event)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
             }
-            return nil
+            continuation.onTermination = { _ in forwarding.cancel() }
         }
     }
 

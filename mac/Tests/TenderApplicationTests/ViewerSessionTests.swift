@@ -13,7 +13,7 @@ final class ViewerSessionTests: XCTestCase {
         let source = SpyFrameSource()
         let link = ScriptedViewerLink(events: [.screen(unfolded)])
 
-        try await makeSession(display: display, source: source, link: link).run(displayName: "Tender")
+        try await makeSession(display: display, source: source, link: link).run(try link.open(), displayName: "Tender")
 
         let expected = DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2)
         XCTAssertEqual(display.created, [expected])
@@ -26,7 +26,7 @@ final class ViewerSessionTests: XCTestCase {
         let source = SpyFrameSource()
         let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(cover)])
 
-        try await makeSession(display: display, source: source, link: link).run(displayName: "Tender")
+        try await makeSession(display: display, source: source, link: link).run(try link.open(), displayName: "Tender")
 
         let coverGeometry = DisplayGeometry(widthPoints: 624, heightPoints: 986, scale: 2)
         XCTAssertEqual(display.created.count, 1)
@@ -39,7 +39,7 @@ final class ViewerSessionTests: XCTestCase {
         let observer = RecordingSessionObserver()
         let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(unfolded), .screen(cover)])
 
-        try await makeSession(link: link, observer: observer).run(displayName: "Tender")
+        try await makeSession(link: link, observer: observer).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(observer.streams, [
             DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2),
@@ -51,7 +51,7 @@ final class ViewerSessionTests: XCTestCase {
         let source = SpyFrameSource()
         let link = ScriptedViewerLink(events: [.screen(unfolded), .screen(unfolded)])
 
-        try await makeSession(source: source, link: link).run(displayName: "Tender")
+        try await makeSession(source: source, link: link).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(source.started.count, 1)
     }
@@ -60,7 +60,7 @@ final class ViewerSessionTests: XCTestCase {
         let frame = EncodedFrame(payload: Data([1, 2]), isKeyframe: true, presentationTime: 0)
         let link = ScriptedViewerLink(events: [.screen(unfolded)])
 
-        try await makeSession(source: SpyFrameSource(emitOnStart: frame), link: link).run(displayName: "Tender")
+        try await makeSession(source: SpyFrameSource(emitOnStart: frame), link: link).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(link.frames, [frame])
     }
@@ -69,7 +69,7 @@ final class ViewerSessionTests: XCTestCase {
         let source = SpyFrameSource()
         let link = ScriptedViewerLink(events: [.screen(unfolded), .keyframeRequested])
 
-        try await makeSession(source: source, link: link).run(displayName: "Tender")
+        try await makeSession(source: source, link: link).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(source.keyframeRequests, 1)
     }
@@ -89,7 +89,7 @@ final class ViewerSessionTests: XCTestCase {
             }
         }
 
-        try await makeSession(link: link, clock: clock, observer: observer).run(displayName: "Tender")
+        try await makeSession(link: link, clock: clock, observer: observer).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(observer.summaries.count, 1)
         let summary = try XCTUnwrap(observer.summaries.first)
@@ -115,7 +115,7 @@ final class ViewerSessionTests: XCTestCase {
         }
 
         try await makeSession(source: SpyFrameSource(emitOnStart: repeated), link: link, clock: clock, observer: observer)
-            .run(displayName: "Tender")
+            .run(try link.open(), displayName: "Tender")
 
         let summary = try XCTUnwrap(observer.summaries.first)
         XCTAssertEqual(summary.renderedFrames, 1)
@@ -127,7 +127,7 @@ final class ViewerSessionTests: XCTestCase {
         let link = ScriptedViewerLink(events: [.screen(unfolded)], failure: TestError.dropped)
 
         do {
-            try await makeSession(display: display, link: link).run(displayName: "Tender")
+            try await makeSession(display: display, link: link).run(try link.open(), displayName: "Tender")
             XCTFail("expected run to throw")
         } catch {
             XCTAssertEqual(error as? TestError, .dropped)
@@ -144,7 +144,7 @@ final class ViewerSessionTests: XCTestCase {
             .input(.scroll(NormalizedPoint(x: 0, y: 0), deltaX: 0, deltaY: 40)),
         ])
 
-        try await makeSession(link: link, injector: injector).run(displayName: "Tender")
+        try await makeSession(link: link, injector: injector).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(injector.injected, [
             .move(to: ScreenPoint(x: 2124, y: 462), dragging: false),
@@ -156,7 +156,7 @@ final class ViewerSessionTests: XCTestCase {
         let injector = RecordingInjector()
         let link = ScriptedViewerLink(events: [.input(.text("a")), .input(.pointer(.primaryDown, NormalizedPoint(x: 0, y: 0)))])
 
-        try await makeSession(link: link, injector: injector).run(displayName: "Tender")
+        try await makeSession(link: link, injector: injector).run(try link.open(), displayName: "Tender")
 
         XCTAssertTrue(injector.injected.isEmpty)
     }
@@ -170,11 +170,22 @@ final class ViewerSessionTests: XCTestCase {
         display.onDestroy = { movesWhenDestroyed = arranger.moves.count }
         let link = ScriptedViewerLink(events: [.screen(unfolded)])
 
-        try await makeSession(display: display, link: link, arranger: arranger).run(displayName: "Tender")
+        try await makeSession(display: display, link: link, arranger: arranger).run(try link.open(), displayName: "Tender")
 
         XCTAssertEqual(movesWhenDestroyed, 1)
         let returned = try XCTUnwrap(arranger.frame(of: WindowID(1)))
         XCTAssertTrue(TestDisplays.main.visibleFrame.contains(returned.center))
+    }
+
+    func testPhoneNameAndAddressesReachTheObserver() async throws {
+        let observer = RecordingSessionObserver()
+        let addresses = [ViewerEndpoint(host: "192.168.0.10")]
+        let link = ScriptedViewerLink(events: [.phoneName("Fold"), .addresses(addresses)])
+
+        try await makeSession(link: link, observer: observer).run(try link.open(), displayName: "Tender")
+
+        XCTAssertEqual(observer.names, ["Fold"])
+        XCTAssertEqual(observer.addresses, [addresses])
     }
 
     private func makeSession(
@@ -218,12 +229,16 @@ private final class ScriptedViewerLink: ViewerLinkPort, @unchecked Sendable {
         self.failure = failure
     }
 
-    func connect() async throws -> AsyncThrowingStream<ViewerEvent, Error> {
+    func authenticate() async throws -> AuthenticatedPhone {
+        AuthenticatedPhone(phone: TestPhones.fold.id, key: TestPhones.fold.key)
+    }
+
+    func open() throws -> AsyncThrowingStream<ViewerEvent, Error> {
         let events = events
         let failure = failure
         let onEvent = onEvent
         var remaining = events.makeIterator()
-        return AsyncThrowingStream {
+        return AsyncThrowingStream<ViewerEvent, Error> {
             guard let next = remaining.next() else {
                 if let failure {
                     throw failure

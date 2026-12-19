@@ -73,6 +73,8 @@ final class ManualClock: ClockPort, @unchecked Sendable {
 final class RecordingSessionObserver: SessionObserverPort {
     var streams: [DisplayGeometry] = []
     var summaries: [LatencySummary] = []
+    var names: [String] = []
+    var addresses: [[ViewerEndpoint]] = []
 
     func streamStarted(_ geometry: DisplayGeometry) {
         streams.append(geometry)
@@ -80,5 +82,13 @@ final class RecordingSessionObserver: SessionObserverPort {
 
     func latencyMeasured(_ summary: LatencySummary) {
         summaries.append(summary)
+    }
+
+    func phoneNamed(_ name: String) {
+        names.append(name)
+    }
+
+    func addressesReported(_ addresses: [ViewerEndpoint]) {
+        self.addresses.append(addresses)
     }
 }
