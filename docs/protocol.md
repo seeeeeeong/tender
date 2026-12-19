@@ -196,6 +196,14 @@ A two finger scroll step at the current cursor position.
 | deltaX | 4 bytes, signed, 1/4 dp, positive moves content right |
 | deltaY | 4 bytes, signed, 1/4 dp, positive moves content down |
 
+### `0x0E` NAVIGATE (phone to Mac)
+
+A quick horizontal two finger flick, on the stream or on the trackpad. Like a Mac trackpad, flicking toward the right goes back. The Mac sends the app's back or forward shortcut (command left bracket or command right bracket).
+
+| Field | Size |
+|---|---|
+| direction | 1 byte: `1` BACK, `2` FORWARD |
+
 ### `0x10` STREAM_START (Mac to phone)
 
 Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder. The stream size may have a different aspect ratio than the phone's screen (mirror mode); the phone then fits it inside the screen with black bars and maps input to the content area.
@@ -247,4 +255,5 @@ When the Mac's send queue backs up, it drops frames instead of queueing them, th
 | `pointer_delta.hex` | POINTER_DELTA, deltaX -10, deltaY 40 |
 | `cursor_button.hex` | CURSOR_BUTTON, PRIMARY_DOWN |
 | `cursor_scroll.hex` | CURSOR_SCROLL, deltaX 0, deltaY -80 |
+| `navigate.hex` | NAVIGATE, BACK |
 | `sealed_keyframe_request.hex` | SEALED, phone to Mac, counter 7, inner `keyframe_request.hex` |
