@@ -44,7 +44,7 @@ final class PairingPresentationTests: XCTestCase {
 
     func testStreamingPhoneRow() {
         let connected = ConnectedPhone(id: fold.id, name: "Fold", route: .usb)
-        let state = ConnectionState.streaming(connected, stream: DisplayGeometry(widthPoints: 1, heightPoints: 1, scale: 2), latency: nil)
+        let state = ConnectionState.streaming(connected, stream: PixelSize(width: 2, height: 2), latency: nil)
 
         let row = PairedPhoneRow(phone: fold, state: state, now: now)
 
@@ -70,7 +70,7 @@ final class PairingPresentationTests: XCTestCase {
 
     func testPromptMentionsTheCurrentStream() {
         let connected = ConnectedPhone(id: fold.id, name: "Fold", route: .usb)
-        let state = ConnectionState.streaming(connected, stream: DisplayGeometry(widthPoints: 1, heightPoints: 1, scale: 2), latency: nil)
+        let state = ConnectionState.streaming(connected, stream: PixelSize(width: 2, height: 2), latency: nil)
 
         let prompt = PairingPrompt(invitation: invitation, newlyPaired: nil, state: state)
 

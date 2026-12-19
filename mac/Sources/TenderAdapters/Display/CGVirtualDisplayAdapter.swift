@@ -86,9 +86,16 @@ public final class CGVirtualDisplayAdapter: VirtualDisplayPort {
     private static func selectHiDPIMode(_ geometry: DisplayGeometry, on displayID: CGDirectDisplayID) async throws {
         let mode = try await hiDPIMode(for: geometry, on: displayID)
         var configuration: CGDisplayConfigRef?
-        CGBeginDisplayConfiguration(&configuration)
-        CGConfigureDisplayWithDisplayMode(configuration, displayID, mode, nil)
-        CGCompleteDisplayConfiguration(configuration, .forSession)
+        guard CGBeginDisplayConfiguration(&configuration) == .success else {
+            throw VirtualDisplayError.modeRejected(geometry)
+        }
+        guard CGConfigureDisplayWithDisplayMode(configuration, displayID, mode, nil) == .success else {
+            CGCancelDisplayConfiguration(configuration)
+            throw VirtualDisplayError.modeRejected(geometry)
+        }
+        guard CGCompleteDisplayConfiguration(configuration, .forSession) == .success else {
+            throw VirtualDisplayError.modeRejected(geometry)
+        }
     }
 
     private static func hiDPIMode(for geometry: DisplayGeometry, on displayID: CGDirectDisplayID) async throws -> CGDisplayMode {

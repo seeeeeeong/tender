@@ -17,7 +17,15 @@ final class SpyVirtualDisplay: VirtualDisplayPort {
     }
 
     func globalFrame() -> ScreenRect? {
-        created.isEmpty ? nil : TestDisplays.viewer.frame
+        guard let geometry = reconfigured.last ?? created.last else {
+            return nil
+        }
+        return ScreenRect(
+            x: TestDisplays.viewer.frame.x,
+            y: TestDisplays.viewer.frame.y,
+            width: Double(geometry.widthPoints),
+            height: Double(geometry.heightPoints)
+        )
     }
 
     func destroy() {
@@ -26,9 +34,29 @@ final class SpyVirtualDisplay: VirtualDisplayPort {
     }
 }
 
+final class FakeMainDisplay: MainDisplayPort {
+    static let builtIn = MainDisplay(
+        id: TestDisplays.mainID,
+        frame: TestDisplays.main.frame,
+        pixelSize: PixelSize(width: 3024, height: 1964)
+    )
+
+    var display: MainDisplay?
+
+    init(_ display: MainDisplay? = FakeMainDisplay.builtIn) {
+        self.display = display
+    }
+
+    func mainDisplay() -> MainDisplay? {
+        display
+    }
+}
+
 final class SpyFrameSource: FrameSourcePort {
     private let emitOnStart: EncodedFrame?
-    var started: [DisplayGeometry] = []
+    var started: [PixelSize] = []
+    var startedDisplays: [DisplayID] = []
+    var stops = 0
     var keyframeRequests = 0
 
     init(emitOnStart: EncodedFrame? = nil) {
@@ -37,10 +65,11 @@ final class SpyFrameSource: FrameSourcePort {
 
     func start(
         display: DisplayID,
-        geometry: DisplayGeometry,
+        size: PixelSize,
         deliver: @escaping @Sendable (EncodedFrame) -> Void
     ) async throws {
-        started.append(geometry)
+        started.append(size)
+        startedDisplays.append(display)
         if let emitOnStart {
             deliver(emitOnStart)
         }
@@ -50,7 +79,9 @@ final class SpyFrameSource: FrameSourcePort {
         keyframeRequests += 1
     }
 
-    func stop() async {}
+    func stop() async {
+        stops += 1
+    }
 }
 
 final class ManualClock: ClockPort, @unchecked Sendable {
@@ -71,13 +102,13 @@ final class ManualClock: ClockPort, @unchecked Sendable {
 
 @MainActor
 final class RecordingSessionObserver: SessionObserverPort {
-    var streams: [DisplayGeometry] = []
+    var streams: [PixelSize] = []
     var summaries: [LatencySummary] = []
     var names: [String] = []
     var addresses: [[ViewerEndpoint]] = []
 
-    func streamStarted(_ geometry: DisplayGeometry) {
-        streams.append(geometry)
+    func streamStarted(_ stream: PixelSize) {
+        streams.append(stream)
     }
 
     func latencyMeasured(_ summary: LatencySummary) {

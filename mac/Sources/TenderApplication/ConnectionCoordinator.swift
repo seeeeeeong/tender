@@ -22,6 +22,17 @@ public final class ConnectionCoordinator {
 
     public private(set) var target: ConnectionTarget?
 
+    public private(set) var preferences: StreamPreferences {
+        didSet {
+            guard preferences != oldValue else {
+                return
+            }
+            preferenceStore.save(preferences)
+            session?.apply(preferences)
+            onChange?()
+        }
+    }
+
     public var onChange: (() -> Void)?
 
     private let connector: PhoneConnector
@@ -29,11 +40,13 @@ public final class ConnectionCoordinator {
     private let pairing: PairingService
     private let scheduler: SchedulerPort
     private let store: EndpointStorePort
+    private let preferenceStore: StreamPreferencesStorePort
     private let backoff: ReconnectBackoff
     private let displayName: String
     private var attempt: Task<Void, Never>?
     private var attemptID = 0
     private var connectedPhone: ConnectedPhone?
+    private var session: ViewerSession?
 
     public init(
         connector: PhoneConnector,
@@ -41,6 +54,7 @@ public final class ConnectionCoordinator {
         pairing: PairingService,
         scheduler: SchedulerPort,
         store: EndpointStorePort,
+        preferenceStore: StreamPreferencesStorePort,
         backoff: ReconnectBackoff = .standard,
         displayName: String
     ) {
@@ -49,9 +63,19 @@ public final class ConnectionCoordinator {
         self.pairing = pairing
         self.scheduler = scheduler
         self.store = store
+        self.preferenceStore = preferenceStore
         self.backoff = backoff
         self.displayName = displayName
         recentEndpoints = RecentEndpoints(store.load())
+        preferences = preferenceStore.load()
+    }
+
+    public func setMode(_ mode: StreamMode) {
+        preferences.mode = mode
+    }
+
+    public func setTextSize(_ textSize: TextSize) {
+        preferences.textSize = textSize
     }
 
     public func connectAutomatically() {
@@ -99,11 +123,11 @@ public final class ConnectionCoordinator {
         }
     }
 
-    func streamStarted(_ geometry: DisplayGeometry, attempt id: Int) {
+    func streamStarted(_ stream: PixelSize, attempt id: Int) {
         guard id == attemptID, let connectedPhone else {
             return
         }
-        state = .streaming(connectedPhone, stream: geometry, latency: currentLatency)
+        state = .streaming(connectedPhone, stream: stream, latency: currentLatency)
     }
 
     func latencyMeasured(_ summary: LatencySummary, attempt id: Int) {
@@ -193,7 +217,13 @@ public final class ConnectionCoordinator {
             }
             connectedPhone = ConnectedPhone(id: connection.phone.id, name: connection.phone.name, route: connection.route)
             let relay = SessionRelay(coordinator: self, attempt: id)
-            let session = sessions.makeSession(on: connection.link, observer: relay)
+            let session = sessions.makeSession(on: connection.link, preferences: preferences, observer: relay)
+            self.session = session
+            defer {
+                if self.session === session {
+                    self.session = nil
+                }
+            }
             try await session.run(connection.events, displayName: displayName)
             return Self.closedByPhoneReason
         } catch {
@@ -212,8 +242,8 @@ private final class SessionRelay: SessionObserverPort {
         self.attempt = attempt
     }
 
-    func streamStarted(_ geometry: DisplayGeometry) {
-        coordinator?.streamStarted(geometry, attempt: attempt)
+    func streamStarted(_ stream: PixelSize) {
+        coordinator?.streamStarted(stream, attempt: attempt)
     }
 
     func latencyMeasured(_ summary: LatencySummary) {

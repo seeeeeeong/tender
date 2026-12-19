@@ -7,10 +7,14 @@ public protocol VirtualDisplayPort: AnyObject {
     func destroy()
 }
 
+public protocol MainDisplayPort: AnyObject {
+    func mainDisplay() -> MainDisplay?
+}
+
 public protocol FrameSourcePort: AnyObject {
     func start(
         display: DisplayID,
-        geometry: DisplayGeometry,
+        size: PixelSize,
         deliver: @escaping @Sendable (EncodedFrame) -> Void
     ) async throws
     func requestKeyframe()
@@ -45,7 +49,7 @@ public struct AuthenticatedPhone: Equatable, Sendable {
 public protocol ViewerLinkPort: FrameSinkPort {
     func authenticate() async throws -> AuthenticatedPhone
     func open() throws -> AsyncThrowingStream<ViewerEvent, Error>
-    func announceStream(_ geometry: DisplayGeometry) throws
+    func announceStream(_ stream: PixelSize) throws
 }
 
 public protocol ClockPort: AnyObject, Sendable {
@@ -54,7 +58,7 @@ public protocol ClockPort: AnyObject, Sendable {
 
 @MainActor
 public protocol SessionObserverPort: AnyObject {
-    func streamStarted(_ geometry: DisplayGeometry)
+    func streamStarted(_ stream: PixelSize)
     func latencyMeasured(_ summary: LatencySummary)
     func phoneNamed(_ name: String)
     func addressesReported(_ addresses: [ViewerEndpoint])
@@ -68,6 +72,11 @@ public protocol SchedulerPort: AnyObject, Sendable {
 public protocol EndpointStorePort: AnyObject {
     func load() -> [ViewerEndpoint]
     func save(_ endpoints: [ViewerEndpoint])
+}
+
+public protocol StreamPreferencesStorePort: AnyObject {
+    func load() -> StreamPreferences
+    func save(_ preferences: StreamPreferences)
 }
 
 public protocol PairingStorePort: AnyObject {

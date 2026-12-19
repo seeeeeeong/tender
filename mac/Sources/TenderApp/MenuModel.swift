@@ -13,6 +13,7 @@ final class MenuModel {
 
     private(set) var state: ConnectionState = .idle
     private(set) var recentEndpoints: [ViewerEndpoint] = []
+    private(set) var preferences = StreamPreferences.standard
     private(set) var phones: [PairedPhone] = []
     private(set) var invitation: PairingInvitation?
     private(set) var pairingCode: CGImage?
@@ -69,6 +70,18 @@ final class MenuModel {
 
     func disconnect() {
         coordinator.disconnect()
+    }
+
+    func setMode(_ mode: StreamMode) {
+        coordinator.setMode(mode)
+    }
+
+    func setTextSize(_ textSize: TextSize) {
+        coordinator.setTextSize(textSize)
+    }
+
+    var shortcutHints: [ShortcutHint] {
+        ShortcutHint.hints(for: preferences.mode)
     }
 
     func phoneRows(now: Date) -> [PairedPhoneRow] {
@@ -142,6 +155,7 @@ final class MenuModel {
 
     private func syncWithCoordinator() {
         state = coordinator.state
+        preferences = coordinator.preferences
         recentEndpoints = coordinator.recentEndpoints.endpoints
     }
 

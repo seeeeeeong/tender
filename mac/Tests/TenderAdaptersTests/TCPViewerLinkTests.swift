@@ -32,7 +32,7 @@ final class TCPViewerLinkTests: XCTestCase {
             .addresses([ViewerEndpoint(host: "192.168.0.10", port: 7420)]),
         ])
 
-        try link.announceStream(DisplayGeometry(widthPoints: 1092, heightPoints: 984, scale: 2))
+        try link.announceStream(PixelSize(width: 2184, height: 1968))
         try link.accept(EncodedFrame(payload: Data([0, 0, 0, 1, 0x65]), isKeyframe: true, presentationTime: 1))
         try await waitUntil { self.phone?.receivedMessages.count == 2 }
         XCTAssertEqual(phone?.receivedMessages, [

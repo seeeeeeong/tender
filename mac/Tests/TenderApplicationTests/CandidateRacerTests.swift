@@ -155,7 +155,7 @@ final class GatedLink: ViewerLinkPort, @unchecked Sendable {
         AsyncThrowingStream { $0.finish() }
     }
 
-    func announceStream(_ geometry: DisplayGeometry) throws {}
+    func announceStream(_ stream: PixelSize) throws {}
 
     func accept(_ frame: EncodedFrame) throws {}
 

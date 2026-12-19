@@ -3,14 +3,14 @@ import TenderDomain
 import XCTest
 @testable import TenderApplication
 
-final class MirroringSessionTests: XCTestCase {
+final class RecordingSessionTests: XCTestCase {
     private let geometry = DisplayGeometry(widthPoints: 1092, heightPoints: 984, scale: 2)
 
     func testStartCreatesDisplayAndForwardsFramesToSink() async throws {
         let display = FakeVirtualDisplay()
         let source = FakeFrameSource()
         let sink = RecordingSink()
-        let session = MirroringSession(display: display, source: source, sink: sink)
+        let session = RecordingSession(display: display, source: source, sink: sink)
 
         let displayID = try await session.start(named: "Tender", geometry: geometry)
         source.emit(EncodedFrame(payload: Data([1]), isKeyframe: true, presentationTime: 0))
@@ -25,7 +25,7 @@ final class MirroringSessionTests: XCTestCase {
         let display = FakeVirtualDisplay()
         let source = FakeFrameSource()
         let sink = RecordingSink()
-        let session = MirroringSession(display: display, source: source, sink: sink)
+        let session = RecordingSession(display: display, source: source, sink: sink)
 
         _ = try await session.start(named: "Tender", geometry: geometry)
         try await session.stop()
@@ -38,7 +38,7 @@ final class MirroringSessionTests: XCTestCase {
     func testFailedSourceStartDestroysDisplay() async {
         let display = FakeVirtualDisplay()
         let source = FakeFrameSource(startError: TestError.sourceUnavailable)
-        let session = MirroringSession(display: display, source: source, sink: RecordingSink())
+        let session = RecordingSession(display: display, source: source, sink: RecordingSink())
 
         do {
             _ = try await session.start(named: "Tender", geometry: geometry)
@@ -52,7 +52,7 @@ final class MirroringSessionTests: XCTestCase {
     func testStopReportsFirstSinkFailure() async throws {
         let source = FakeFrameSource()
         let sink = RecordingSink(acceptError: TestError.diskFull)
-        let session = MirroringSession(display: FakeVirtualDisplay(), source: source, sink: sink)
+        let session = RecordingSession(display: FakeVirtualDisplay(), source: source, sink: sink)
 
         _ = try await session.start(named: "Tender", geometry: geometry)
         source.emit(EncodedFrame(payload: Data([1]), isKeyframe: true, presentationTime: 0))
@@ -104,7 +104,7 @@ private final class FakeFrameSource: FrameSourcePort {
 
     func start(
         display: DisplayID,
-        geometry: DisplayGeometry,
+        size: PixelSize,
         deliver: @escaping @Sendable (EncodedFrame) -> Void
     ) async throws {
         if let startError {

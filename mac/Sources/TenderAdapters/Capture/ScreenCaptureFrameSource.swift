@@ -11,7 +11,7 @@ extension ScreenCaptureError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .displayNotShareable:
-            return "The Tender display cannot be captured; check the Screen Recording permission"
+            return "The display cannot be captured; check the Screen Recording permission"
         }
     }
 }
@@ -37,19 +37,19 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
 
     public func start(
         display: DisplayID,
-        geometry: DisplayGeometry,
+        size: PixelSize,
         deliver: @escaping @Sendable (EncodedFrame) -> Void
     ) async throws {
         let shareableDisplay = try await Self.lookUp(display)
         let encoder = try VideoToolboxH264Encoder(
-            width: geometry.widthPixels,
-            height: geometry.heightPixels,
+            width: size.width,
+            height: size.height,
             settings: settings,
             deliver: deliver
         )
         let stream = SCStream(
             filter: SCContentFilter(display: shareableDisplay, excludingWindows: []),
-            configuration: Self.configuration(for: geometry, frameRate: settings.expectedFrameRate),
+            configuration: Self.configuration(for: size, frameRate: settings.expectedFrameRate),
             delegate: nil
         )
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
@@ -136,10 +136,11 @@ public final class ScreenCaptureFrameSource: NSObject, FrameSourcePort, SCStream
         throw ScreenCaptureError.displayNotShareable(display)
     }
 
-    private static func configuration(for geometry: DisplayGeometry, frameRate: Int) -> SCStreamConfiguration {
+    private static func configuration(for size: PixelSize, frameRate: Int) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
-        configuration.width = geometry.widthPixels
-        configuration.height = geometry.heightPixels
+        configuration.width = size.width
+        configuration.height = size.height
+        configuration.scalesToFit = true
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(frameRate))
         configuration.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         configuration.queueDepth = 4

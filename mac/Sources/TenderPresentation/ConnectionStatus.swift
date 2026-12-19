@@ -58,8 +58,8 @@ public struct ConnectionStatus: Equatable {
         }
     }
 
-    private static func size(of stream: DisplayGeometry) -> String {
-        "\(stream.widthPixels) x \(stream.heightPixels) pixels"
+    private static func size(of stream: PixelSize) -> String {
+        "\(stream.width) x \(stream.height) pixels"
     }
 
     private static func latency(_ summary: LatencySummary?) -> String {

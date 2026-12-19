@@ -16,6 +16,6 @@ public struct ConnectedPhone: Equatable, Sendable {
 public enum ConnectionState: Equatable, Sendable {
     case idle
     case connecting(ConnectionTarget)
-    case streaming(ConnectedPhone, stream: DisplayGeometry, latency: LatencySummary?)
+    case streaming(ConnectedPhone, stream: PixelSize, latency: LatencySummary?)
     case failed(ConnectionTarget, reason: String, retryAt: Date)
 }

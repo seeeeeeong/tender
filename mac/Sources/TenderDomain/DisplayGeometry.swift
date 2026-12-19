@@ -11,6 +11,7 @@ public struct DisplayGeometry: Equatable, Sendable {
 
     public var widthPixels: Int { widthPoints * scale }
     public var heightPixels: Int { heightPoints * scale }
+    public var pixelSize: PixelSize { PixelSize(width: widthPixels, height: heightPixels) }
 }
 
 public struct DisplayID: Hashable, Sendable {

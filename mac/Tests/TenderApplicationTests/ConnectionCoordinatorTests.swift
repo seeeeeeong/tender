@@ -9,12 +9,14 @@ final class ConnectionCoordinatorTests: XCTestCase {
     private let otherPhone = ViewerEndpoint(host: "172.20.10.1", port: 7421)
     private let start = Date(timeIntervalSince1970: 1_000)
     private let unfolded = ViewerScreen(widthPixels: 2448, heightPixels: 1848, densityDpi: 420)
-    private let unfoldedGeometry = DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2)
+    private let unfoldedGeometry = PixelSize(width: 2448, height: 1848)
+    private let mirroredGeometry = PixelSize(width: 2448, height: 1590)
 
     private var link = ControlledViewerLink()
     private var factory: FakeSessionFactory!
     private var scheduler: ManualScheduler!
     private var store = InMemoryEndpointStore()
+    private var preferenceStore = InMemoryPreferencesStore()
     private var pairingStore = InMemoryPairingStore([TestPhones.fold])
     private var pairing: PairingService!
     private let nearby = FakeNearbyPhones()
@@ -383,6 +385,104 @@ final class ConnectionCoordinatorTests: XCTestCase {
         )
     }
 
+    func testLoadsRememberedPreferencesAndStartsSessionsWithThem() async throws {
+        let mirror = StreamPreferences(mode: .mirror, textSize: .larger)
+        preferenceStore = InMemoryPreferencesStore(mirror)
+        makeCoordinator(outcomes: [.accept])
+
+        coordinator.connect(to: phone)
+
+        XCTAssertEqual(coordinator.preferences, mirror)
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.mirroredGeometry, latency: nil) }
+        XCTAssertEqual(factory.sessionPreferences, [mirror])
+        XCTAssertEqual(factory.display.created, [])
+    }
+
+    func testChangingPreferencesSavesThemAndNotifies() {
+        var notifications = 0
+        coordinator.onChange = { notifications += 1 }
+
+        coordinator.setMode(.mirror)
+        coordinator.setTextSize(.moreSpace)
+        coordinator.setTextSize(.moreSpace)
+
+        XCTAssertEqual(coordinator.preferences, StreamPreferences(mode: .mirror, textSize: .moreSpace))
+        XCTAssertEqual(preferenceStore.saved, [
+            StreamPreferences(mode: .mirror, textSize: .standard),
+            StreamPreferences(mode: .mirror, textSize: .moreSpace),
+        ])
+        XCTAssertEqual(notifications, 2)
+    }
+
+    func testSwitchingToMirrorWhileStreamingRestartsTheStreamOnTheSameConnection() async throws {
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connect(to: phone)
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+
+        coordinator.setMode(.mirror)
+
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.mirroredGeometry, latency: nil) }
+        XCTAssertTrue(factory.display.destroyed)
+        XCTAssertEqual(link.announced, [unfoldedGeometry, mirroredGeometry])
+        XCTAssertEqual(link.connectCount, 1)
+        XCTAssertEqual(link.closeCount, 0)
+
+        coordinator.setMode(.extend)
+
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.unfoldedGeometry, latency: nil) }
+        XCTAssertEqual(factory.display.created.count, 2)
+        XCTAssertEqual(link.connectCount, 1)
+    }
+
+    func testChangingTextSizeWhileStreamingReconfiguresTheDisplay() async throws {
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connect(to: phone)
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+
+        coordinator.setTextSize(.moreSpace)
+
+        try await waitUntil { self.factory.display.reconfigured == [DisplayGeometry(widthPoints: 1632, heightPoints: 1232, scale: 2)] }
+        try await waitUntil { self.link.announced.count == 2 }
+        XCTAssertEqual(link.announced, [unfoldedGeometry, unfoldedGeometry])
+        XCTAssertEqual(coordinator.state, .streaming(foldOverWiFi, stream: unfoldedGeometry, latency: nil))
+        XCTAssertEqual(link.connectCount, 1)
+    }
+
+    func testPreferencesChosenWhileWaitingApplyToTheNextSession() async throws {
+        makeCoordinator(outcomes: [.refuse(ControlledViewerLink.unreachable), .accept])
+        coordinator.connect(to: phone)
+        try await waitUntil { self.scheduler.requestedDelays == [1] }
+
+        coordinator.setMode(.mirror)
+        scheduler.advance(by: 1)
+
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: self.mirroredGeometry, latency: nil) }
+        XCTAssertEqual(factory.sessionPreferences, [StreamPreferences(mode: .mirror, textSize: .standard)])
+    }
+
+    func testRotationWhileMirroringRefitsTheStream() async throws {
+        preferenceStore = InMemoryPreferencesStore(StreamPreferences(mode: .mirror, textSize: .standard))
+        makeCoordinator(outcomes: [.accept])
+        coordinator.connect(to: phone)
+        try await waitUntil { self.link.isOpen }
+        link.send(.screen(unfolded))
+        try await waitUntil { self.isStreaming }
+
+        link.send(.screen(ViewerScreen(widthPixels: 1848, heightPixels: 2448, densityDpi: 420)))
+
+        let portrait = PixelSize(width: 1848, height: 1200)
+        try await waitUntil { self.coordinator.state == .streaming(self.foldOverWiFi, stream: portrait, latency: nil) }
+        XCTAssertEqual(link.announced, [mirroredGeometry, portrait])
+    }
+
     private var isStreaming: Bool {
         if case .streaming = coordinator.state {
             return true
@@ -408,6 +508,7 @@ final class ConnectionCoordinatorTests: XCTestCase {
             pairing: pairing,
             scheduler: scheduler,
             store: store,
+            preferenceStore: preferenceStore,
             displayName: "Tender"
         )
     }

@@ -74,10 +74,10 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
         }
     }
 
-    public func announceStream(_ geometry: DisplayGeometry) throws {
+    public func announceStream(_ stream: PixelSize) throws {
         let message = TenderMessage.streamStart(
-            widthPixels: UInt32(geometry.widthPixels),
-            heightPixels: UInt32(geometry.heightPixels)
+            widthPixels: UInt32(stream.width),
+            heightPixels: UInt32(stream.height)
         )
         try send(message, completion: .idempotent)
     }

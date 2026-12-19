@@ -1,7 +1,7 @@
 import Foundation
 import TenderDomain
 
-public final class MirroringSession {
+public final class RecordingSession {
     private let display: VirtualDisplayPort
     private let source: FrameSourcePort
     private let sink: FrameSinkPort
@@ -18,7 +18,7 @@ public final class MirroringSession {
         let sink = self.sink
         let sinkFailure = self.sinkFailure
         do {
-            try await source.start(display: displayID, geometry: geometry) { frame in
+            try await source.start(display: displayID, size: geometry.pixelSize) { frame in
                 do {
                     try sink.accept(frame)
                 } catch {

@@ -12,8 +12,8 @@ final class PrintingSessionObserver: SessionObserverPort {
         self.phone = phone
     }
 
-    func streamStarted(_ geometry: DisplayGeometry) {
-        print("streaming \(geometry.widthPixels)x\(geometry.heightPixels)")
+    func streamStarted(_ stream: PixelSize) {
+        print("streaming \(stream.width)x\(stream.height)")
         fflush(stdout)
     }
 

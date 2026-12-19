@@ -33,6 +33,13 @@ struct StreamOptions {
     var seconds: TimeInterval?
     var motionTickInterval: TimeInterval?
     var traces = false
+    var preferences = StreamPreferences.standard
+
+    private static let textSizes: [String: TextSize] = [
+        "larger": .larger,
+        "default": .standard,
+        "more-space": .moreSpace,
+    ]
 
     init(arguments: [String]) {
         var remaining = arguments.makeIterator()
@@ -50,6 +57,10 @@ struct StreamOptions {
                 motionTickInterval = 0.3
             case "--trace":
                 traces = true
+            case "--mirror":
+                preferences.mode = .mirror
+            case "--text":
+                preferences.textSize = remaining.next().flatMap { Self.textSizes[$0] } ?? preferences.textSize
             default:
                 continue
             }
@@ -89,7 +100,7 @@ func stream(_ options: StreamOptions) async -> Int32 {
         let connection = try await assembly.makeConnector().connect(to: options.target)
         print("connected to \(connection.phone.name) (\(connection.phone.id.hex)) \(RouteText.text(for: connection.route).lowercased())")
         let observer = PrintingSessionObserver(pairing: assembly.pairing, phone: connection.phone.id)
-        let session = assembly.makeSession(on: connection.link, observer: observer)
+        let session = assembly.makeSession(on: connection.link, preferences: options.preferences, observer: observer)
         try await session.run(connection.events, displayName: TenderAssembly.displayName)
     }
     if let tickInterval = options.motionTickInterval {
@@ -186,7 +197,7 @@ func reportPairingProblem(of assembly: TenderAssembly) {
 func record(_ options: RecordOptions) async -> Int32 {
     do {
         let sink = try AnnexBFileSink(url: options.output)
-        let session = MirroringSession(
+        let session = RecordingSession(
             display: CGVirtualDisplayAdapter(),
             source: ScreenCaptureFrameSource(),
             sink: sink
@@ -237,7 +248,7 @@ case "forget":
     exit(forget(commandArguments))
 default:
     print("usage: tender-cli record [--seconds N] [--output path.h264]")
-    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N] [--motion | --typing] [--trace]")
+    print("       tender-cli stream [--host IP] [--port 7420] [--seconds N] [--motion | --typing] [--trace] [--mirror] [--text larger | default | more-space]")
     print("       tender-cli pair")
     print("       tender-cli phones")
     print("       tender-cli forget <phone id>")

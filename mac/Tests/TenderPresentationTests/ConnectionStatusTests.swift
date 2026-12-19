@@ -12,7 +12,7 @@ final class ConnectionStatusTests: XCTestCase {
         route: .usb
     )
     private let now = Date(timeIntervalSince1970: 1_000)
-    private let geometry = DisplayGeometry(widthPoints: 1224, heightPoints: 924, scale: 2)
+    private let geometry = PixelSize(width: 2448, height: 1848)
 
     func testIdle() {
         let status = ConnectionStatus(state: .idle, now: now)

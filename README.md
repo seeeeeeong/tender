@@ -4,7 +4,7 @@ Use an Android phone (Galaxy Z Fold included) as an extended display for a Mac.
 
 ## Status
 
-Stages 1 to 4 are done, and the Mac sides of stage 6 (touch input) and stage 7 (pairing, encrypted link, discovery) are in place. A menu bar app pairs phones with a QR code, finds a paired phone on its own, reconnects and shows status without a terminal. The Mac creates a HiDPI virtual display sized from the phone's screen, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
+Stages 1 to 4 are done, and the Mac sides of stage 6 (touch input) and stage 7 (pairing, encrypted link, discovery) are in place. A menu bar app pairs phones with a QR code, finds a paired phone on its own, reconnects and shows status without a terminal. The Mac creates a HiDPI virtual display sized from the phone's screen (or mirrors its main display), captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
 
 ## Menu bar app
 
@@ -45,6 +45,31 @@ Tender connects on its own: at launch and after every drop it searches for paire
 - Screen Recording and Accessibility show whether they are allowed, with a button that opens the right System Settings pane. Grant both to `Tender`, not to the terminal. macOS also asks once for Local Network access, which Bonjour needs.
 - Launch at Login starts Tender when you log in.
 
+### Extend or mirror
+
+The **Phone** switch chooses what the phone shows. Tender remembers the choice.
+
+- **Extend** (the default): the phone is a separate display named `Tender` next to the Mac's displays. The window shortcuts below move windows onto it.
+- **Mirror**: the phone shows the Mac's main display, which suits remote use (for example over Tailscale) where nobody sits at the Mac. No virtual display is created. The stream keeps the main display's aspect ratio, fitted inside the phone's screen (never more pixels than the main display has, even width and height), and the phone letterboxes it. Touches land on the main display. The window shortcuts do nothing, since there is no Tender display.
+
+Switching while streaming restarts the stream on the same connection: the Mac sends a new STREAM_START and a keyframe, without searching for the phone again.
+
+### Text size
+
+In Extend mode, **Text** sets how large things look on the phone, like the Displays settings of a Mac:
+
+| Choice | Phone pixels per point | Unfolded Fold 8 (2448 x 1848) | Cover screen (1248 x 1972) |
+|---|---|---|---|
+| Larger text | 2.5 | 979 x 739 points | 525 x 829 points |
+| Default | 2 | 1224 x 924 points | 624 x 986 points |
+| More space | 1.5 | 1632 x 1232 points | 832 x 1314 points |
+
+Default makes things look about as large as on a MacBook: the Fold's screens have about 1.6 times the pixel density of a MacBook screen (around 400 against 254 pixels per inch) and are held at about 0.6 times the distance. Larger text makes everything 25 % larger, More space fits a third more on each axis. The virtual display always runs a 2x HiDPI mode of that point size, and the stream stays at the phone's pixel size, so ScreenCaptureKit scales the display's pixels to the phone's (down for More space, slightly up for Larger text).
+
+macOS (measured on macOS 26) only accepts a 2x mode for a virtual display whose shorter side is at least 525 points and whose longer side is at least 800 points; smaller modes fail and the display would fall back to 1x. Tender never goes below that size, so Larger text on the cover screen stops at 525 x 829 points (about 2.38 pixels per point) instead of 499 x 788. If macOS still refuses the mode, the session ends with an error instead of streaming a 1x display.
+
+Changing the text size while streaming resizes the Tender display in place. Tender remembers the choice. Rotating or folding the phone (SCREEN_CHANGED) resizes the display, or refits the mirrored stream, in both modes.
+
 An app signed ad hoc gets a new code signature with every build, so macOS may ask again for Keychain access to the paired phones after a rebuild.
 
 ## Stream to the phone from the command line
@@ -57,6 +82,8 @@ Install and open the app (`android/README.md`), then from `mac/`:
 .build/debug/tender-cli pair
 .build/debug/tender-cli stream
 .build/debug/tender-cli stream --host <phone ip>
+.build/debug/tender-cli stream --mirror
+.build/debug/tender-cli stream --text larger
 .build/debug/tender-cli phones
 .build/debug/tender-cli forget <phone id>
 ```
@@ -65,20 +92,20 @@ Install and open the app (`android/README.md`), then from `mac/`:
 
 The CLI uses the same Keychain items as the app. Set `TENDER_KEYCHAIN_SERVICE` to another name to keep development pairings apart from the app's.
 
-`--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events after decryption. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
+`--mirror` streams the main display instead of a virtual display, and `--text larger | default | more-space` sets the text size; the CLI does not read or change the app's remembered choices. `--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events after decryption. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
 
 ## Input and windows
 
-The Mac turns POINTER, SCROLL, TEXT_INPUT and KEY_INPUT messages from the phone into mouse, scroll wheel and keyboard events on the Tender display. Two quick taps within 0.4 s and 4 points of each other become a double click. Scroll deltas are converted from stream pixels to points.
+The Mac turns POINTER, SCROLL, TEXT_INPUT and KEY_INPUT messages from the phone into mouse, scroll wheel and keyboard events on the Tender display, or on the main display in Mirror mode. Positions are fractions of the stream, so they land on the same spot whatever the text size or letterboxing. Two quick taps within 0.4 s and 4 points of each other become a double click. Scroll deltas are converted from stream pixels to points of the display being shown, so content follows the finger at every text size.
 
-While streaming, two global shortcuts move windows:
+While streaming in Extend mode, two global shortcuts move windows:
 
 | Shortcut | Action |
 |---|---|
 | control + option + command + right | Move the focused window to the Tender display |
 | control + option + command + left | Move it back where it came from |
 
-Full screen windows leave full screen before they move. A window keeps its relative position and is shrunk to fit the target display. When the stream ends, every window on the Tender display goes back to where it came from, or to the main display if Tender did not move it there.
+Full screen windows leave full screen before they move. A window keeps its relative position and is shrunk to fit the target display. When the stream ends or switches to Mirror, every window on the Tender display goes back to where it came from, or to the main display if Tender did not move it there.
 
 Input and window moves need the Accessibility permission for the Tender app, or for the terminal app when you use `tender-cli`. `tender-cli stream` asks for it on start and keeps streaming without it.
 
@@ -118,6 +145,6 @@ swift test
 2. ScreenCaptureKit capture and VideoToolbox H.264 encoding (done)
 3. Transport protocol and Android receiver (TCP, MediaCodec, resolution change messages) (done)
 4. Latency work (frame dropping, keyframe requests, Wi-Fi low latency lock) (done)
-5. Foldable support (posture and rotation changes, HiDPI scale)
+5. Foldable support (posture and rotation changes, HiDPI scale; Mac side: rotation in both modes, text size)
 6. Touch input (Mac side done)
 7. Discovery and pairing (Bonjour and NSD, hotspot mode, QR pairing, authenticated and encrypted link) (Mac side done)

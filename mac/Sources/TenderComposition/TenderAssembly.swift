@@ -37,15 +37,17 @@ public final class TenderAssembly: ViewerSessionFactory, ViewerLinkFactory {
         decorateLink(try TCPViewerLink(route: route, credentials: credentials, random: random))
     }
 
-    public func makeSession(on link: ViewerLinkPort, observer: SessionObserverPort) -> ViewerSession {
+    public func makeSession(on link: ViewerLinkPort, preferences: StreamPreferences, observer: SessionObserverPort) -> ViewerSession {
         ViewerSession(
             display: CGVirtualDisplayAdapter(),
+            mainDisplay: CGMainDisplayAdapter(),
             source: ScreenCaptureFrameSource(),
             link: link,
             clock: HostClock(),
             observer: observer,
             injector: CGEventInputInjector(),
-            windows: windows
+            windows: windows,
+            preferences: preferences
         )
     }
 
@@ -53,13 +55,17 @@ public final class TenderAssembly: ViewerSessionFactory, ViewerLinkFactory {
         PhoneConnector(pairing: pairing, links: self, nearby: nearby, gateway: gateway, scheduler: scheduler)
     }
 
-    public func makeConnectionCoordinator(store: EndpointStorePort = UserDefaultsEndpointStore()) -> ConnectionCoordinator {
+    public func makeConnectionCoordinator(
+        store: EndpointStorePort = UserDefaultsEndpointStore(),
+        preferenceStore: StreamPreferencesStorePort = UserDefaultsPreferencesStore()
+    ) -> ConnectionCoordinator {
         ConnectionCoordinator(
             connector: makeConnector(),
             sessions: self,
             pairing: pairing,
             scheduler: scheduler,
             store: store,
+            preferenceStore: preferenceStore,
             displayName: Self.displayName
         )
     }

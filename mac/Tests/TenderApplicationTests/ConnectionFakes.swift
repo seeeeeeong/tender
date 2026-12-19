@@ -26,6 +26,7 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
     private var connects = 0
     private var closes = 0
     private var opens = 0
+    private var streams: [PixelSize] = []
 
     init(outcomes: [LinkOutcome] = [], phone: DeviceID = TestPhones.fold.id, key: PairingKey = TestPhones.fold.key) {
         self.outcomes = outcomes
@@ -38,6 +39,7 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
     var isOpen: Bool { lock.withLock { events != nil } }
 
     var openCount: Int { lock.withLock { opens } }
+    var announced: [PixelSize] { lock.withLock { streams } }
 
     func authenticate() async throws -> AuthenticatedPhone {
         let outcome = lock.withLock {
@@ -73,7 +75,9 @@ final class ControlledViewerLink: ViewerLinkPort, @unchecked Sendable {
         continuation?.finish(throwing: error)
     }
 
-    func announceStream(_ geometry: DisplayGeometry) throws {}
+    func announceStream(_ stream: PixelSize) throws {
+        lock.withLock { streams.append(stream) }
+    }
 
     func accept(_ frame: EncodedFrame) throws {}
 
@@ -90,10 +94,12 @@ final class FakeSessionFactory: ViewerSessionFactory, ViewerLinkFactory {
     let link: ControlledViewerLink
     var links: [PhoneRoute: ControlledViewerLink] = [:]
     let display = SpyVirtualDisplay()
+    let mainDisplay = FakeMainDisplay()
     let clock = ManualClock(now: 100)
     var failure: Error?
     private(set) var requestedRoutes: [PhoneRoute] = []
     private(set) var credentials: [LinkCredentials] = []
+    private(set) var sessionPreferences: [StreamPreferences] = []
 
     init(link: ControlledViewerLink) {
         self.link = link
@@ -108,9 +114,11 @@ final class FakeSessionFactory: ViewerSessionFactory, ViewerLinkFactory {
         return links[route] ?? link
     }
 
-    func makeSession(on link: ViewerLinkPort, observer: SessionObserverPort) -> ViewerSession {
-        ViewerSession(
+    func makeSession(on link: ViewerLinkPort, preferences: StreamPreferences, observer: SessionObserverPort) -> ViewerSession {
+        sessionPreferences.append(preferences)
+        return ViewerSession(
             display: display,
+            mainDisplay: mainDisplay,
             source: SpyFrameSource(),
             link: link,
             clock: clock,
@@ -119,7 +127,8 @@ final class FakeSessionFactory: ViewerSessionFactory, ViewerLinkFactory {
             windows: WindowShuttle(
                 arranger: FakeWindowArranger(),
                 layout: FakeDisplayLayout(areas: [TestDisplays.main, TestDisplays.viewer])
-            )
+            ),
+            preferences: preferences
         )
     }
 }
@@ -175,6 +184,23 @@ final class ManualScheduler: SchedulerPort, @unchecked Sendable {
             return due.values.map(\.continuation)
         }
         due.forEach { $0.resume() }
+    }
+}
+
+final class InMemoryPreferencesStore: StreamPreferencesStorePort {
+    private(set) var saved: [StreamPreferences] = []
+    private let stored: StreamPreferences
+
+    init(_ stored: StreamPreferences = .standard) {
+        self.stored = stored
+    }
+
+    func load() -> StreamPreferences {
+        saved.last ?? stored
+    }
+
+    func save(_ preferences: StreamPreferences) {
+        saved.append(preferences)
     }
 }
 

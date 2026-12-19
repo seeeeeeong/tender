@@ -2,7 +2,7 @@ import TenderDomain
 
 @MainActor
 public protocol ViewerSessionFactory: AnyObject {
-    func makeSession(on link: ViewerLinkPort, observer: SessionObserverPort) -> ViewerSession
+    func makeSession(on link: ViewerLinkPort, preferences: StreamPreferences, observer: SessionObserverPort) -> ViewerSession
 }
 
 @MainActor

@@ -1,4 +1,5 @@
 import SwiftUI
+import TenderDomain
 import TenderPresentation
 
 struct MenuContent: View {
@@ -23,7 +24,11 @@ struct MenuContent: View {
             }
             .font(.callout)
             Divider()
-            shortcuts
+            display
+            if !model.shortcutHints.isEmpty {
+                Divider()
+                shortcuts
+            }
             Divider()
             permissions
             Divider()
@@ -119,9 +124,31 @@ struct MenuContent: View {
         }
     }
 
+    private var display: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Phone", selection: Binding(get: { model.preferences.mode }, set: model.setMode)) {
+                ForEach(StreamMode.allCases, id: \.self) { mode in
+                    Text(StreamOptionText.title(for: mode)).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text(StreamOptionText.detail(for: model.preferences.mode))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if model.preferences.mode == .extend {
+                Picker("Text", selection: Binding(get: { model.preferences.textSize }, set: model.setTextSize)) {
+                    ForEach(TextSize.allCases, id: \.self) { textSize in
+                        Text(StreamOptionText.title(for: textSize)).tag(textSize)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+
     private var shortcuts: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(ShortcutHint.all) { hint in
+            ForEach(model.shortcutHints) { hint in
                 HStack {
                     Text(hint.keys)
                         .monospaced()

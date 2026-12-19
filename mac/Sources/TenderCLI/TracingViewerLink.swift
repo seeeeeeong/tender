@@ -34,9 +34,9 @@ final class TracingViewerLink: ViewerLinkPort, @unchecked Sendable {
         }
     }
 
-    func announceStream(_ geometry: DisplayGeometry) throws {
-        Self.trace("stream \(geometry.widthPixels)x\(geometry.heightPixels)", since: startedAt)
-        try inner.announceStream(geometry)
+    func announceStream(_ stream: PixelSize) throws {
+        Self.trace("stream \(stream.width)x\(stream.height)", since: startedAt)
+        try inner.announceStream(stream)
     }
 
     func accept(_ frame: EncodedFrame) throws {
