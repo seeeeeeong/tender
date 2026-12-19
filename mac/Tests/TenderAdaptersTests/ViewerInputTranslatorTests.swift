@@ -57,5 +57,21 @@ final class ViewerInputTranslatorTests: XCTestCase {
 
     func testIgnoresNonInputMessages() {
         XCTAssertNil(ViewerInputTranslator.input(from: .keyframeRequest))
+        XCTAssertNil(ViewerInputTranslator.trackpad(from: .keyframeRequest))
+        XCTAssertNil(ViewerInputTranslator.input(from: .pointerDelta(deltaX: 1, deltaY: 1)))
+    }
+
+    func testPointerDeltaKeepsSignedQuarterDensityPixels() {
+        XCTAssertEqual(ViewerInputTranslator.trackpad(from: .pointerDelta(deltaX: -10, deltaY: 40)), .move(deltaX: -10, deltaY: 40))
+    }
+
+    func testMapsEveryCursorButtonAndDropsUnknown() {
+        let buttons = (0...4).compactMap { ViewerInputTranslator.trackpad(from: .cursorButton(action: UInt8($0))) }
+
+        XCTAssertEqual(buttons, [.button(.primaryDown), .button(.primaryUp), .button(.secondaryClick)])
+    }
+
+    func testCursorScrollKeepsSignedDeltas() {
+        XCTAssertEqual(ViewerInputTranslator.trackpad(from: .cursorScroll(deltaX: 0, deltaY: -80)), .scroll(deltaX: 0, deltaY: -80))
     }
 }

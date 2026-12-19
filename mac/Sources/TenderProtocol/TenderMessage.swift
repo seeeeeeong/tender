@@ -11,6 +11,9 @@ public enum TenderMessage: Equatable, Sendable {
     case keyInput(key: UInt8, modifiers: UInt8)
     case addresses(port: UInt16, entries: [Data])
     case deviceName(String)
+    case pointerDelta(deltaX: Int16, deltaY: Int16)
+    case cursorButton(action: UInt8)
+    case cursorScroll(deltaX: Int32, deltaY: Int32)
     case streamStart(widthPixels: UInt32, heightPixels: UInt32)
     case videoFrame(isKeyframe: Bool, presentationTimeMicros: UInt64, data: Data)
     case authHello(protocolVersion: UInt8, macID: Data, macNonce: Data)
@@ -44,6 +47,9 @@ enum MessageType: UInt8 {
     case keyInput = 0x08
     case addresses = 0x09
     case deviceName = 0x0A
+    case pointerDelta = 0x0B
+    case cursorButton = 0x0C
+    case cursorScroll = 0x0D
     case streamStart = 0x10
     case videoFrame = 0x11
     case authHello = 0x20

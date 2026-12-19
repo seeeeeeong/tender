@@ -124,6 +124,7 @@ final class FakeSessionFactory: ViewerSessionFactory, ViewerLinkFactory {
             clock: clock,
             observer: observer,
             injector: RecordingInjector(),
+            cursor: FakeCursor(),
             windows: WindowShuttle(
                 arranger: FakeWindowArranger(),
                 layout: FakeDisplayLayout(areas: [TestDisplays.main, TestDisplays.viewer])

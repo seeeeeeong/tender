@@ -57,6 +57,18 @@ public enum ViewerInput: Equatable, Sendable {
     case key(Key, Modifiers)
 }
 
+public enum CursorButton: Equatable, Sendable {
+    case primaryDown
+    case primaryUp
+    case secondaryClick
+}
+
+public enum TrackpadInput: Equatable, Sendable {
+    case move(deltaX: Int, deltaY: Int)
+    case button(CursorButton)
+    case scroll(deltaX: Int, deltaY: Int)
+}
+
 public enum InjectedInput: Equatable, Sendable {
     case move(to: ScreenPoint, dragging: Bool)
     case primaryDown(at: ScreenPoint, clickCount: Int)

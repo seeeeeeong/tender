@@ -25,6 +25,8 @@ struct MenuContent: View {
             .font(.callout)
             Divider()
             display
+            Divider()
+            phoneScreen
             if !model.shortcutHints.isEmpty {
                 Divider()
                 shortcuts
@@ -39,6 +41,7 @@ struct MenuContent: View {
         .task {
             while !Task.isCancelled {
                 model.refreshSystemStatus()
+                await model.refreshPhoneScreen()
                 try? await Task.sleep(for: Self.permissionRefreshInterval)
             }
         }
@@ -142,6 +145,47 @@ struct MenuContent: View {
                     }
                 }
                 .pickerStyle(.segmented)
+            }
+        }
+    }
+
+    private var phoneScreen: some View {
+        let row = model.phoneScreenRow
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                switch row.action {
+                case .unavailable:
+                    Button(row.title) {}
+                        .disabled(true)
+                case let .show(phone):
+                    Button(row.title) {
+                        model.showPhoneScreen(phone)
+                    }
+                case let .choose(choices):
+                    Menu(row.title) {
+                        ForEach(choices) { choice in
+                            Button(choice.title) {
+                                model.showPhoneScreen(choice.phone)
+                            }
+                        }
+                    }
+                    .fixedSize()
+                case .hide:
+                    Button(row.title, action: model.hidePhoneScreen)
+                case let .copy(command):
+                    Text(row.title)
+                    Spacer()
+                    Button(row.copyTitle) {
+                        model.copy(command)
+                    }
+                    .controlSize(.small)
+                }
+            }
+            if let detail = row.detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
         }
     }
