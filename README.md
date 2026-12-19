@@ -6,7 +6,7 @@ Use an Android phone (Galaxy Z Fold included) as an extended display for a Mac.
 
 The Mac creates a HiDPI virtual display sized from the phone's screen, or mirrors its main display, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it to the Android app, which decodes it with MediaCodec. The phone sends touch and keyboard input back. Phones pair once with a QR code; every connection is authenticated and encrypted, and the Mac finds a paired phone on the local network, on the phone's hotspot, over Tailscale or over USB.
 
-Streaming, folding and latency (20 to 40 ms) are verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot. Touch input, pairing, discovery, mirror mode and text size are covered by tests and a fake phone and still need a run on the device.
+Verified on a Galaxy Z Fold 8: streaming, folding, latency (20 to 40 ms), QR pairing, the encrypted link, automatic reconnection over the phone's hotspot and USB, tap, drag, long press, two finger scroll, Korean and English typing, mirror mode, text size, and the window shortcuts with windows returning when the link drops.
 
 ## Menu bar app
 
