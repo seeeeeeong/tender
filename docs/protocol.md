@@ -51,6 +51,38 @@ Sent when the phone releases a decoded frame to its surface. The Mac compares th
 
 Empty payload. Sent when the phone cannot continue decoding without a keyframe: the decoder was (re)started, a frame was dropped, or the surface came back. The Mac answers with a keyframe as soon as possible, re-encoding the last captured image if the screen is static. The phone sends at most one request per second.
 
+### `0x05` POINTER (phone to Mac)
+
+A pointer action at a position on the stream. The phone recognizes gestures and sends their result: a tap is PRIMARY_DOWN then PRIMARY_UP, a drag is PRIMARY_DOWN, MOVEs, PRIMARY_UP, a long press is SECONDARY_CLICK. The Mac derives double clicks from timing and distance.
+
+| Field | Size |
+|---|---|
+| action | 1 byte: `0` MOVE, `1` PRIMARY_DOWN, `2` PRIMARY_UP, `3` SECONDARY_CLICK |
+| x | 2 bytes, `0..65535` across the stream width |
+| y | 2 bytes, `0..65535` across the stream height |
+
+### `0x06` SCROLL (phone to Mac)
+
+A two finger scroll step.
+
+| Field | Size |
+|---|---|
+| x | 2 bytes, normalized like POINTER |
+| y | 2 bytes, normalized like POINTER |
+| deltaX | 4 bytes, signed, stream pixels, positive moves content right |
+| deltaY | 4 bytes, signed, stream pixels, positive moves content down |
+
+### `0x07` TEXT_INPUT (phone to Mac)
+
+The payload is UTF-8 text committed by the phone keyboard. The Mac types it into the focused app.
+
+### `0x08` KEY_INPUT (phone to Mac)
+
+| Field | Size |
+|---|---|
+| key | 1 byte: `1` BACKSPACE, `2` ENTER, `3` TAB, `4` ESCAPE, `5` LEFT, `6` RIGHT, `7` UP, `8` DOWN, `9` FORWARD_DELETE |
+| modifiers | 1 byte bitmask: `1` shift, `2` control, `4` option, `8` command |
+
 ### `0x10` STREAM_START (Mac to phone)
 
 Sent before the first frame of a stream and again whenever the stream size changes. The phone (re)configures its decoder.
@@ -88,3 +120,7 @@ When the Mac's send queue backs up, it drops frames instead of queueing them, th
 | `video_frame.hex` | VIDEO_FRAME, keyframe, 1000000 us, data `00 00 00 01 65` |
 | `frame_rendered.hex` | FRAME_RENDERED, 1000000 us |
 | `keyframe_request.hex` | KEYFRAME_REQUEST |
+| `pointer.hex` | POINTER, PRIMARY_DOWN at x 32768, y 16384 |
+| `scroll.hex` | SCROLL at x 32768, y 32768, deltaX -10, deltaY 40 |
+| `text_input.hex` | TEXT_INPUT, `한abc` |
+| `key_input.hex` | KEY_INPUT, ENTER with shift and command |
