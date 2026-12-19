@@ -26,12 +26,19 @@ let package = Package(
                 .linkedFramework("VideoToolbox"),
                 .linkedFramework("CoreMedia"),
                 .linkedFramework("Network"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("ApplicationServices"),
+                .linkedFramework("Carbon"),
             ]
         ),
         .executableTarget(
             name: "TenderCLI",
             dependencies: ["TenderApplication", "TenderAdapters"],
             linkerSettings: [.linkedFramework("AppKit")]
+        ),
+        .testTarget(
+            name: "TenderDomainTests",
+            dependencies: ["TenderDomain"]
         ),
         .testTarget(
             name: "TenderApplicationTests",

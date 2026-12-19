@@ -62,6 +62,22 @@ public struct MessageDecoder {
             return .frameRendered(presentationTimeMicros: reader.readUInt64())
         case .keyframeRequest:
             return .keyframeRequest
+        case .pointer:
+            return .pointer(action: reader.readUInt8(), x: reader.readUInt16(), y: reader.readUInt16())
+        case .scroll:
+            return .scroll(
+                x: reader.readUInt16(),
+                y: reader.readUInt16(),
+                deltaX: Int32(bitPattern: reader.readUInt32()),
+                deltaY: Int32(bitPattern: reader.readUInt32())
+            )
+        case .textInput:
+            guard let text = String(bytes: reader.readRemaining(), encoding: .utf8) else {
+                throw MessageDecoderError.malformedPayload(type: rawType)
+            }
+            return .textInput(text)
+        case .keyInput:
+            return .keyInput(key: reader.readUInt8(), modifiers: reader.readUInt8())
         case .streamStart:
             return .streamStart(widthPixels: reader.readUInt32(), heightPixels: reader.readUInt32())
         case .videoFrame:
@@ -79,6 +95,10 @@ public struct MessageDecoder {
         case .screenChanged: 12
         case .frameRendered: 8
         case .keyframeRequest: 0
+        case .pointer: 5
+        case .scroll: 12
+        case .textInput: 0
+        case .keyInput: 2
         case .streamStart: 8
         case .videoFrame: 9
         }
@@ -99,6 +119,10 @@ struct ByteReader {
     mutating func readUInt8() -> UInt8 {
         defer { index += 1 }
         return bytes[index]
+    }
+
+    mutating func readUInt16() -> UInt16 {
+        readBigEndian(byteCount: 2)
     }
 
     mutating func readUInt32() -> UInt32 {

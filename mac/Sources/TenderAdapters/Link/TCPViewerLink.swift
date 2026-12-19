@@ -134,6 +134,8 @@ public final class TCPViewerLink: ViewerLinkPort, @unchecked Sendable {
             return .frameRendered(presentationTime: TimeInterval(presentationTimeMicros) / 1_000_000)
         case .keyframeRequest:
             return .keyframeRequested
+        case .pointer, .scroll, .textInput, .keyInput:
+            return ViewerInputTranslator.input(from: message).map(ViewerEvent.input)
         case .streamStart, .videoFrame:
             return nil
         }

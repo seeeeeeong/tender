@@ -4,7 +4,7 @@ Use an Android phone (Galaxy Z Fold included) as an extended display for a Mac.
 
 ## Status
 
-Stages 1 to 4 are done. The Mac creates a HiDPI virtual display sized from the phone's screen, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
+Stages 1 to 4 are done, and the Mac side of stage 6 (touch input) is in place. The Mac creates a HiDPI virtual display sized from the phone's screen, captures it with ScreenCaptureKit, encodes low latency H.264 with VideoToolbox, and streams it over TCP to the Android app, which decodes it with MediaCodec. Verified on a Galaxy Z Fold 8 over USB and over the phone's hotspot.
 
 ## Stream to the phone
 
@@ -17,6 +17,21 @@ Install and open the app (`android/README.md`), then from `mac/`:
 Over USB, run `adb forward tcp:7420 tcp:7420` first and omit `--host`.
 
 `--motion` puts a 60 Hz animated test window on the virtual display, `--typing` one that changes every 0.3 s, and `--trace` prints protocol events. The CLI prints latency (capture on the Mac to render on the phone, including the return trip) every 5 seconds.
+
+## Input and windows
+
+The Mac turns POINTER, SCROLL, TEXT_INPUT and KEY_INPUT messages from the phone into mouse, scroll wheel and keyboard events on the Tender display. Two quick taps within 0.4 s and 4 points of each other become a double click. Scroll deltas are converted from stream pixels to points.
+
+While streaming, two global shortcuts move windows:
+
+| Shortcut | Action |
+|---|---|
+| control + option + command + right | Move the focused window to the Tender display |
+| control + option + command + left | Move it back where it came from |
+
+Full screen windows leave full screen before they move. A window keeps its relative position and is shrunk to fit the target display. When the stream ends, every window on the Tender display goes back to where it came from, or to the main display if Tender did not move it there.
+
+Input and window moves need the Accessibility permission for the terminal app. `tender-cli stream` asks for it on start and keeps streaming without it.
 
 ## Measured latency (Galaxy Z Fold 8, motion test window)
 
@@ -55,5 +70,5 @@ swift test
 3. Transport protocol and Android receiver (TCP, MediaCodec, resolution change messages) (done)
 4. Latency work (frame dropping, keyframe requests, Wi-Fi low latency lock) (done)
 5. Foldable support (posture and rotation changes, HiDPI scale)
-6. Touch input
+6. Touch input (Mac side done)
 7. Discovery and pairing (Bonjour and NSD, hotspot mode, QR pairing)

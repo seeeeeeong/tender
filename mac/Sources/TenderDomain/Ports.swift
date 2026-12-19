@@ -3,6 +3,7 @@ import Foundation
 public protocol VirtualDisplayPort: AnyObject {
     func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID
     func reconfigure(to geometry: DisplayGeometry) async throws
+    func globalFrame() -> ScreenRect?
     func destroy()
 }
 
@@ -26,6 +27,7 @@ public enum ViewerEvent: Equatable, Sendable {
     case frameRendered(presentationTime: TimeInterval)
     case keyframeRequested
     case framesDropped(Int)
+    case input(ViewerInput)
 }
 
 public protocol ViewerLinkPort: FrameSinkPort {
@@ -39,4 +41,26 @@ public protocol ClockPort: AnyObject, Sendable {
 
 public protocol LatencyObserverPort: AnyObject {
     func observe(_ summary: LatencySummary)
+}
+
+public protocol InputInjectorPort: AnyObject {
+    func inject(_ input: InjectedInput)
+}
+
+@MainActor
+public protocol WindowArrangerPort: AnyObject {
+    func focusedWindow() -> WindowSnapshot?
+    func windows() -> [WindowSnapshot]
+    func leaveFullScreen(_ window: WindowID) async -> WindowSnapshot?
+    func move(_ window: WindowID, to frame: ScreenRect)
+}
+
+@MainActor
+public protocol DisplayLayoutPort: AnyObject {
+    func displays() -> [DisplayArea]
+}
+
+@MainActor
+public protocol HotkeyPort: AnyObject {
+    func register(_ chord: KeyChord, action: @escaping @MainActor () async -> Void) throws
 }

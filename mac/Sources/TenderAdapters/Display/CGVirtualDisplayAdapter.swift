@@ -41,6 +41,10 @@ public final class CGVirtualDisplayAdapter: VirtualDisplayPort {
         try await Self.selectHiDPIMode(geometry, on: display.displayID)
     }
 
+    public func globalFrame() -> ScreenRect? {
+        display.map { ScreenRect(CGDisplayBounds($0.displayID)) }
+    }
+
     public func destroy() {
         display = nil
     }

@@ -9,6 +9,8 @@ public final class ViewerSession {
     private let link: ViewerLinkPort
     private let clock: ClockPort
     private let latencyObserver: LatencyObserverPort
+    private let input: InputDispatcher
+    private let windows: WindowShuttle
     private var displayID: DisplayID?
     private var geometry: DisplayGeometry?
     private var latencyWindow = LatencyWindow()
@@ -20,13 +22,17 @@ public final class ViewerSession {
         source: FrameSourcePort,
         link: ViewerLinkPort,
         clock: ClockPort,
-        latencyObserver: LatencyObserverPort
+        latencyObserver: LatencyObserverPort,
+        injector: InputInjectorPort,
+        windows: WindowShuttle
     ) {
         self.display = display
         self.source = source
         self.link = link
         self.clock = clock
         self.latencyObserver = latencyObserver
+        input = InputDispatcher(injector: injector, clock: clock)
+        self.windows = windows
     }
 
     public func run(displayName: String) async throws {
@@ -57,6 +63,11 @@ public final class ViewerSession {
         case let .framesDropped(count):
             latencyWindow.recordDropped(count)
             reportLatencyIfDue()
+        case let .input(viewerInput):
+            guard let geometry, let frame = display.globalFrame() else {
+                return
+            }
+            input.dispatch(viewerInput, through: StreamMapping(displayFrame: frame, streamWidthPixels: geometry.widthPixels))
         }
     }
 
@@ -72,6 +83,7 @@ public final class ViewerSession {
         } else {
             id = try await display.create(named: displayName, geometry: next)
             displayID = id
+            await windows.attach(id)
         }
         geometry = next
         try link.announceStream(next)
@@ -96,6 +108,9 @@ public final class ViewerSession {
 
     private func tearDown() async {
         await source.stop()
+        if displayID != nil {
+            await windows.releaseDisplay()
+        }
         display.destroy()
         try? link.close()
         displayID = nil

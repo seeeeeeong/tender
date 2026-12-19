@@ -21,6 +21,24 @@ public enum MessageEncoder {
             payload.write(presentationTimeMicros)
         case .keyframeRequest:
             type = .keyframeRequest
+        case let .pointer(action, x, y):
+            type = .pointer
+            payload.write(action)
+            payload.write(x)
+            payload.write(y)
+        case let .scroll(x, y, deltaX, deltaY):
+            type = .scroll
+            payload.write(x)
+            payload.write(y)
+            payload.write(UInt32(bitPattern: deltaX))
+            payload.write(UInt32(bitPattern: deltaY))
+        case let .textInput(text):
+            type = .textInput
+            payload.write(Data(text.utf8))
+        case let .keyInput(key, modifiers):
+            type = .keyInput
+            payload.write(key)
+            payload.write(modifiers)
         case let .streamStart(widthPixels, heightPixels):
             type = .streamStart
             payload.write(widthPixels)
@@ -44,6 +62,10 @@ struct ByteWriter {
 
     mutating func write(_ value: UInt8) {
         data.append(value)
+    }
+
+    mutating func write(_ value: UInt16) {
+        withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
     }
 
     mutating func write(_ value: UInt32) {

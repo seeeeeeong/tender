@@ -3,6 +3,7 @@ import TenderDomain
 import XCTest
 @testable import TenderApplication
 
+@MainActor
 final class ViewerSessionTests: XCTestCase {
     private let unfolded = ViewerScreen(widthPixels: 2448, heightPixels: 1848, densityDpi: 420)
     private let cover = ViewerScreen(widthPixels: 1248, heightPixels: 1972, densityDpi: 420)
@@ -123,14 +124,68 @@ final class ViewerSessionTests: XCTestCase {
         XCTAssertTrue(link.closed)
     }
 
+    func testInputReachesInjectorAtGlobalPoint() async throws {
+        let injector = RecordingInjector()
+        let link = ScriptedViewerLink(events: [
+            .screen(unfolded),
+            .input(.pointer(.move, NormalizedPoint(x: 0.5, y: 0.5))),
+            .input(.scroll(NormalizedPoint(x: 0, y: 0), deltaX: 0, deltaY: 40)),
+        ])
+
+        try await makeSession(link: link, injector: injector).run(displayName: "Tender")
+
+        XCTAssertEqual(injector.injected, [
+            .move(to: ScreenPoint(x: 2124, y: 462), dragging: false),
+            .scroll(at: ScreenPoint(x: 1512, y: 0), deltaX: 0, deltaY: 20),
+        ])
+    }
+
+    func testInputBeforeDisplayIsIgnored() async throws {
+        let injector = RecordingInjector()
+        let link = ScriptedViewerLink(events: [.input(.text("a")), .input(.pointer(.primaryDown, NormalizedPoint(x: 0, y: 0)))])
+
+        try await makeSession(link: link, injector: injector).run(displayName: "Tender")
+
+        XCTAssertTrue(injector.injected.isEmpty)
+    }
+
+    func testTeardownReturnsWindowsBeforeDestroyingDisplay() async throws {
+        let display = SpyVirtualDisplay()
+        let arranger = FakeWindowArranger(windows: [
+            WindowSnapshot(id: WindowID(1), frame: ScreenRect(x: 1600, y: 100, width: 400, height: 300), isFullScreen: false),
+        ])
+        var movesWhenDestroyed: Int?
+        display.onDestroy = { movesWhenDestroyed = arranger.moves.count }
+        let link = ScriptedViewerLink(events: [.screen(unfolded)])
+
+        try await makeSession(display: display, link: link, arranger: arranger).run(displayName: "Tender")
+
+        XCTAssertEqual(movesWhenDestroyed, 1)
+        let returned = try XCTUnwrap(arranger.frame(of: WindowID(1)))
+        XCTAssertTrue(TestDisplays.main.visibleFrame.contains(returned.center))
+    }
+
     private func makeSession(
         display: SpyVirtualDisplay = SpyVirtualDisplay(),
         source: SpyFrameSource = SpyFrameSource(),
         link: ScriptedViewerLink,
         clock: ManualClock = ManualClock(now: 0),
-        observer: RecordingLatencyObserver = RecordingLatencyObserver()
+        observer: RecordingLatencyObserver = RecordingLatencyObserver(),
+        injector: RecordingInjector = RecordingInjector(),
+        arranger: FakeWindowArranger? = nil
     ) -> ViewerSession {
-        ViewerSession(display: display, source: source, link: link, clock: clock, latencyObserver: observer)
+        ViewerSession(
+            display: display,
+            source: source,
+            link: link,
+            clock: clock,
+            latencyObserver: observer,
+            injector: injector,
+            windows: WindowShuttle(
+                arranger: arranger ?? FakeWindowArranger(),
+                layout: FakeDisplayLayout(areas: [TestDisplays.main, TestDisplays.viewer])
+            )
+        )
     }
 }
 
@@ -142,17 +197,23 @@ private final class SpyVirtualDisplay: VirtualDisplayPort {
     var created: [DisplayGeometry] = []
     var reconfigured: [DisplayGeometry] = []
     var destroyed = false
+    var onDestroy: () -> Void = {}
 
     func create(named name: String, geometry: DisplayGeometry) async throws -> DisplayID {
         created.append(geometry)
-        return DisplayID(7)
+        return TestDisplays.viewerID
     }
 
     func reconfigure(to geometry: DisplayGeometry) async throws {
         reconfigured.append(geometry)
     }
 
+    func globalFrame() -> ScreenRect? {
+        created.isEmpty ? nil : TestDisplays.viewer.frame
+    }
+
     func destroy() {
+        onDestroy()
         destroyed = true
     }
 }

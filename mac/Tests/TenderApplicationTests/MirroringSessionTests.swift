@@ -83,6 +83,10 @@ private final class FakeVirtualDisplay: VirtualDisplayPort {
 
     func reconfigure(to geometry: DisplayGeometry) async throws {}
 
+    func globalFrame() -> ScreenRect? {
+        nil
+    }
+
     func destroy() {
         destroyed = true
     }

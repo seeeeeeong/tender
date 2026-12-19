@@ -14,6 +14,10 @@ final class ProtocolVectorTests: XCTestCase {
         "stream_start": .streamStart(widthPixels: 2184, heightPixels: 1968),
         "frame_rendered": .frameRendered(presentationTimeMicros: 1_000_000),
         "keyframe_request": .keyframeRequest,
+        "pointer": .pointer(action: 1, x: 32768, y: 16384),
+        "scroll": .scroll(x: 32768, y: 32768, deltaX: -10, deltaY: 40),
+        "text_input": .textInput("한abc"),
+        "key_input": .keyInput(key: 2, modifiers: 9),
         "video_frame": .videoFrame(
             isKeyframe: true,
             presentationTimeMicros: 1_000_000,
@@ -56,6 +60,36 @@ final class ProtocolVectorTests: XCTestCase {
         let decoded = try decoder.append(unknown + Self.vector(named: "stream_start"))
 
         XCTAssertEqual(decoded, [Self.expectations["stream_start"]])
+    }
+
+    func testDecodesEmptyTextInput() throws {
+        var decoder = MessageDecoder()
+
+        XCTAssertEqual(try decoder.append(Data([0x07, 0, 0, 0, 0])), [.textInput("")])
+    }
+
+    func testRejectsInvalidUTF8TextInput() {
+        var decoder = MessageDecoder()
+
+        XCTAssertThrowsError(try decoder.append(Data([0x07, 0, 0, 0, 2, 0xC3, 0x28]))) { error in
+            XCTAssertEqual(error as? MessageDecoderError, .malformedPayload(type: 0x07))
+        }
+    }
+
+    func testRejectsTruncatedInputMessages() {
+        let truncated: [(UInt8, [UInt8])] = [
+            (0x05, [1, 0x80, 0x00, 0x40]),
+            (0x06, [0x80, 0x00, 0x80, 0x00, 0, 0, 0, 1, 0, 0, 0]),
+            (0x08, [2]),
+        ]
+        for (type, payload) in truncated {
+            var decoder = MessageDecoder()
+            let message = Data([type, 0, 0, 0, UInt8(payload.count)] + payload)
+
+            XCTAssertThrowsError(try decoder.append(message)) { error in
+                XCTAssertEqual(error as? MessageDecoderError, .malformedPayload(type: type))
+            }
+        }
     }
 
     func testRejectsOversizedPayload() {

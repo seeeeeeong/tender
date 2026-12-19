@@ -55,15 +55,39 @@ struct StreamOptions {
     }
 }
 
+func reportMissingAccessibility() {
+    guard !AccessibilityPermission.isGranted(promptingIfMissing: true) else {
+        return
+    }
+    print("Accessibility permission is missing: touch input and window moves are ignored until this terminal app is allowed in System Settings > Privacy & Security > Accessibility. Streaming continues.")
+}
+
+@MainActor
+func makeWindowShuttle() -> (WindowShuttle, CarbonHotkeys) {
+    let shuttle = WindowShuttle(arranger: AXWindowArranger(), layout: ScreenDisplayLayout())
+    let hotkeys = CarbonHotkeys()
+    do {
+        try shuttle.bindShortcuts(to: hotkeys)
+        print("control+option+command+right sends the focused window to Tender, control+option+command+left brings it back")
+    } catch {
+        print("window shortcuts unavailable: \(error)")
+    }
+    return (shuttle, hotkeys)
+}
+
 func stream(_ options: StreamOptions) async -> Int32 {
     do {
+        reportMissingAccessibility()
+        let (windows, hotkeys) = await makeWindowShuttle()
         let link = try TCPViewerLink(host: options.host, port: options.port)
         let session = ViewerSession(
             display: CGVirtualDisplayAdapter(),
             source: ScreenCaptureFrameSource(),
             link: options.traces ? TracingViewerLink(wrapping: link) : link,
             clock: HostClock(),
-            latencyObserver: PrintingLatencyObserver()
+            latencyObserver: PrintingLatencyObserver(),
+            injector: CGEventInputInjector(),
+            windows: windows
         )
         print("connecting to \(options.host):\(options.port)")
         let run = Task { try await session.run(displayName: "Tender") }
@@ -80,7 +104,7 @@ func stream(_ options: StreamOptions) async -> Int32 {
             }
         }
         try await run.value
-        withExtendedLifetime(interrupt) {}
+        withExtendedLifetime((interrupt, hotkeys)) {}
         print("viewer disconnected")
         return 0
     } catch {
