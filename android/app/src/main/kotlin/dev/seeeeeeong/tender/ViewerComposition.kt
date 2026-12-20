@@ -98,6 +98,12 @@ class ViewerComposition(
         link.disconnect(pairing.macId)
     }
 
+    fun connectedMacName(): String? = link.connectedMac?.let(pairings::find)?.macName
+
+    fun disconnect() {
+        link.connectedMac?.let(link::disconnect)
+    }
+
     fun shutdown() {
         advertiser.stop()
         addressWatcher.stop()

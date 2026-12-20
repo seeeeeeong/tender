@@ -39,6 +39,9 @@ class TcpMacLink(
     internal val listeningPort: Int?
         get() = synchronized(stateLock) { serverSocket?.localPort }
 
+    val connectedMac: MacId?
+        get() = synchronized(stateLock) { connection?.macId }
+
     override fun open(events: MacLinkEvents) {
         synchronized(stateLock) {
             check(!open) { "Link is already open" }

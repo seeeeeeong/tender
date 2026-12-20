@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 
 class StatusContentTest {
     private val studio = Pairing(MacId(ByteArray(16) { 1 }), PairingKey(ByteArray(32) { 2 }), "Studio")
+    private val laptop = Pairing(MacId(ByteArray(16) { 3 }), PairingKey(ByteArray(32) { 4 }), "Laptop")
     private val wifi = NetworkAddress(byteArrayOf(192.toByte(), 168.toByte(), 0, 10))
     private val tailscale = NetworkAddress(byteArrayOf(100, 101, 102, 103))
     private val ipv6 = NetworkAddress(ByteArray(16) { if (it == 15) 1 else 0 })
@@ -18,33 +19,40 @@ class StatusContentTest {
 
     @Test
     fun asksToPairWhenNoMacIsPaired() {
-        assertEquals(StatusContent.NotPaired, StatusContent.of(ViewerState.Listening, emptyList(), listOf(wifi), port))
+        assertEquals(StatusContent.NotPaired, StatusContent.of(ViewerState.Listening, emptyList(), null))
     }
 
     @Test
-    fun waitsWithPairedMacsAndIpv4Endpoints() {
-        assertEquals(
-            StatusContent.Waiting(listOf(studio), listOf("192.168.0.10:7420", "100.101.102.103:7420")),
-            StatusContent.of(ViewerState.Listening, listOf(studio), listOf(wifi, ipv6, tailscale), port),
-        )
+    fun waitsForTheFirstPairedMac() {
+        assertEquals(StatusContent.Waiting("Studio"), StatusContent.of(ViewerState.Listening, listOf(studio, laptop), null))
     }
 
     @Test
-    fun waitsWithoutEndpointsWhenOffline() {
-        assertEquals(
-            StatusContent.Waiting(listOf(studio), emptyList()),
-            StatusContent.of(ViewerState.Listening, listOf(studio), emptyList(), port),
-        )
+    fun namesTheConnectingMacUntilTheStreamStarts() {
+        assertEquals(StatusContent.Connecting("Laptop"), StatusContent.of(ViewerState.Connected, listOf(studio, laptop), "Laptop"))
     }
 
     @Test
-    fun showsConnectedUntilTheStreamStarts() {
-        assertEquals(StatusContent.Connected, StatusContent.of(ViewerState.Connected, listOf(studio), listOf(wifi), port))
+    fun connectsWithoutANameWhenTheMacIsUnknown() {
+        assertEquals(StatusContent.Connecting(null), StatusContent.of(ViewerState.Connected, listOf(studio), null))
     }
 
     @Test
     fun hidesWhileStreaming() {
         val streaming = ViewerState.Streaming(StreamFormat(2184, 1968))
-        assertEquals(StatusContent.Hidden, StatusContent.of(streaming, listOf(studio), listOf(wifi), port))
+        assertEquals(StatusContent.Hidden, StatusContent.of(streaming, listOf(studio), "Studio"))
+    }
+
+    @Test
+    fun detailsListIpv4Endpoints() {
+        assertEquals(
+            StatusDetails(listOf(studio), listOf("192.168.0.10:7420", "100.101.102.103:7420"), port),
+            StatusDetails.of(listOf(studio), listOf(wifi, ipv6, tailscale), port),
+        )
+    }
+
+    @Test
+    fun detailsHaveNoEndpointsWhenOffline() {
+        assertEquals(StatusDetails(listOf(studio), emptyList(), port), StatusDetails.of(listOf(studio), emptyList(), port))
     }
 }

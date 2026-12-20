@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tender</string>
-    <string name="status_not_paired_title">Pair with a Mac</string>
-    <string name="status_not_paired_body">On the Mac, open Tender and show the pairing code, then scan it with this phone.</string>
-    <string name="status_waiting_title">Waiting for a Mac</string>
-    <string name="status_waiting_body">A paired Mac connects on its own over Wi-Fi, a hotspot, Tailscale or USB.</string>
-    <string name="status_connected_title">Connected</string>
-    <string name="status_connected_body">Waiting for the Mac to start the display.</string>
+    <string name="status_not_paired_title">Pair with your Mac</string>
+    <string name="status_not_paired_body">Open Tender on your Mac and choose Pair a Phone…</string>
+    <string name="status_waiting_title">Looking for your Mac</string>
+    <string name="status_waiting_body">Open Tender on %1$s. It connects on its own on the same Wi-Fi or this phone\'s hotspot.</string>
+    <string name="status_connecting_title">Connecting to %1$s…</string>
+    <string name="status_connecting_unknown_title">Connecting to your Mac…</string>
     <string name="status_no_network">No network. Join Wi-Fi or turn on the hotspot.</string>
-    <string name="section_this_phone">This phone</string>
+    <string name="details">Details</string>
+    <string name="details_close">Done</string>
     <string name="section_paired_macs">Paired Macs</string>
-    <string name="section_addresses">Addresses</string>
+    <string name="section_addresses">This phone</string>
     <string name="section_usb">USB</string>
     <string name="usb_forward_command">adb forward tcp:%1$d tcp:%1$d</string>
+    <string name="usb_forward_hint">Then connect the Mac to 127.0.0.1:%1$d.</string>
     <string name="pair_with_mac">Scan pairing code</string>
     <string name="pair_another_mac">Pair another Mac</string>
     <string name="forget">Forget</string>
@@ -24,8 +26,15 @@
     <string name="pairing_invalid">That QR code is not a Tender pairing code.</string>
     <string name="pairing_save_failed">Cannot save the pairing.</string>
     <string name="scanner_failed">Cannot open the code scanner: %1$s</string>
-    <string name="keyboard_toggle">⌨</string>
-    <string name="keyboard_toggle_description">Show or hide the keyboard</string>
-    <string name="zoom_reset">1x</string>
-    <string name="zoom_reset_description">Reset zoom</string>
+    <string name="controls_open">Show controls</string>
+    <string name="controls_close">Hide controls</string>
+    <string name="control_keyboard">Keyboard</string>
+    <string name="control_keyboard_description">Show or hide the keyboard</string>
+    <string name="control_zoom">Reset zoom</string>
+    <string name="control_zoom_scale">%1$s×</string>
+    <string name="control_zoom_description">Zoomed to %1$s×. Reset to 1×</string>
+    <string name="control_disconnect">Disconnect</string>
+    <string name="disconnect_title">Disconnect from %1$s?</string>
+    <string name="disconnect_unknown_title">Disconnect from this Mac?</string>
+    <string name="disconnect_message">This phone keeps listening, so a paired Mac can connect again.</string>
 </resources>
