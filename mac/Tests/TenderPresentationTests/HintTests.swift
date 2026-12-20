@@ -10,8 +10,9 @@ final class HintTests: XCTestCase {
     }
 
     @MainActor
-    func testShortcutHintsMatchWindowShuttleChords() {
-        XCTAssertEqual(ShortcutHint.all.map(\.keys), ["⌃⌥⌘→", "⌃⌥⌘←"])
+    func testShortcutHintMatchesWindowShuttleChords() {
+        XCTAssertEqual(ShortcutHint.windowMoves.title, "Move a window to the phone")
+        XCTAssertEqual(ShortcutHint.windowMoves.keys, "⌃⌥⌘→  ⌃⌥⌘←")
     }
 
     func testMissingPermissionOffersSettings() {
@@ -26,5 +27,25 @@ final class HintTests: XCTestCase {
 
         XCTAssertEqual(row.detail, "Allowed")
         XCTAssertNil(row.actionTitle)
+    }
+
+    func testPermissionNoticeIsHiddenWhenEverythingIsAllowed() {
+        let notice = PermissionNotice(rows: [
+            PermissionRow(kind: .screenRecording, isGranted: true),
+            PermissionRow(kind: .accessibility, isGranted: true),
+        ])
+
+        XCTAssertFalse(notice.isVisible)
+        XCTAssertEqual(notice.missing, [])
+    }
+
+    func testPermissionNoticeListsOnlyMissingPermissions() {
+        let notice = PermissionNotice(rows: [
+            PermissionRow(kind: .screenRecording, isGranted: true),
+            PermissionRow(kind: .accessibility, isGranted: false),
+        ])
+
+        XCTAssertTrue(notice.isVisible)
+        XCTAssertEqual(notice.missing.map(\.kind), [.accessibility])
     }
 }

@@ -9,7 +9,7 @@ struct TenderMenuBarApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            Image(systemName: ConnectionStatus(state: model.state, now: .now).symbol.rawValue)
+            Image(nsImage: MenuBarIcon.image(for: ConnectionTone(state: model.state)))
                 .accessibilityLabel("Tender")
         }
         .menuBarExtraStyle(.window)

@@ -80,8 +80,31 @@ final class MenuModel {
         coordinator.setTextSize(textSize)
     }
 
-    var shortcutHints: [ShortcutHint] {
-        ShortcutHint.hints(for: preferences.mode)
+    func banner(now: Date) -> StatusBanner {
+        StatusBanner(state: state, hasPairedPhones: !phones.isEmpty, now: now)
+    }
+
+    func perform(_ action: StatusBanner.Action) {
+        switch action {
+        case .connect:
+            connectAutomatically()
+        case .disconnect, .stop:
+            disconnect()
+        case .pair:
+            showPairing()
+        }
+    }
+
+    var details: ConnectionDetails {
+        ConnectionDetails(state: state)
+    }
+
+    var displayOptions: DisplayOptions {
+        DisplayOptions(preferences: preferences)
+    }
+
+    var permissionNotice: PermissionNotice {
+        PermissionNotice(rows: permissions)
     }
 
     func phoneRows(now: Date) -> [PairedPhoneRow] {

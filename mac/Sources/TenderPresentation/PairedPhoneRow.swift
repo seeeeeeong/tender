@@ -7,10 +7,12 @@ public struct PairedPhoneRow: Equatable, Identifiable {
     public let name: String
     public let detail: String
     public let isStreaming: Bool
+    public let offersConnect: Bool
 
     public init(phone: PairedPhone, state: ConnectionState, now: Date) {
         id = phone.id
         name = phone.name
+        offersConnect = Self.isSettled(state)
         if case let .streaming(connected, _, _) = state, connected.id == phone.id {
             isStreaming = true
             detail = "Streaming"
@@ -24,6 +26,13 @@ public struct PairedPhoneRow: Equatable, Identifiable {
         phones
             .sorted { ($0.lastConnected ?? .distantPast) > ($1.lastConnected ?? .distantPast) }
             .map { PairedPhoneRow(phone: $0, state: state, now: now) }
+    }
+
+    private static func isSettled(_ state: ConnectionState) -> Bool {
+        switch state {
+        case .idle, .failed: true
+        case .connecting, .streaming: false
+        }
     }
 
     private static func elapsed(since date: Date, now: Date) -> String {

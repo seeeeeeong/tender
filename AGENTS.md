@@ -9,10 +9,10 @@
   - `TenderAdapters`: OS implementations of the ports (virtual display, main display lookup, capture, encoding, sinks, input injection, window moves, hotkeys, `TCPViewerLink` with the handshake and sealing, Keychain stores, UserDefaults stores, `SecureRandom`, Bonjour browsing, default gateway lookup, QR rendering).
   - `CGVirtualDisplayBridge`: Objective-C declarations for the private `CGVirtualDisplay` API.
   - `TenderComposition`: shared wiring of adapters into application objects (`TenderAssembly`), used by both executables.
-  - `TenderPresentation`: UI independent presentation logic for the menu (status text, endpoint parsing, shortcut and permission rows). Depends on `TenderApplication` and `TenderDomain` only.
+  - `TenderPresentation`: UI independent presentation logic for the menu (status banner and tone, connection details, mode tiles and text size segments, endpoint parsing, shortcut hint, phone rows and the permission notice). Depends on `TenderApplication` and `TenderDomain` only.
   - `TenderApp`: the menu bar app (SwiftUI `MenuBarExtra`), the production composition root. Views stay thin; logic goes to `TenderPresentation` or `TenderApplication`.
   - `TenderCLI`: development composition root.
-  - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives.
+  - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives. `scripts/make-icon.sh` renders `packaging/AppIcon.svg` into the checked in `packaging/AppIcon.icns` (needs `rsvg-convert`).
 - `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network` (Android libraries), `app` (composition root).
 - `docs/protocol.md` and `protocol-vectors/`: the wire protocol. Both test suites check the vectors.
 

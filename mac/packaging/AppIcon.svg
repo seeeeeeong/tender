@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efe2"/><stop offset="1" stop-color="#e2d3b8"/></linearGradient>
+<radialGradient id="light" cx="0.5" cy="0" r="0.8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.7"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+<linearGradient id="left" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b83ff"/><stop offset="1" stop-color="#2a3fa8"/></linearGradient>
+<linearGradient id="right" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#f08a1f"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.45"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<filter id="blur" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="24"/></filter>
+<filter id="glow" x="-200%" y="-10%" width="500%" height="120%"><feGaussianBlur stdDeviation="10"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+<rect width="1024" height="1024" rx="228" fill="url(#light)"/>
+<ellipse cx="512" cy="818" rx="310" ry="44" fill="#5a3a10" fill-opacity="0.35" filter="url(#blur)"/>
+<path d="M232 300 L496 344 L496 784 L232 742 Z" fill="url(#left)" stroke="url(#left)" stroke-width="40" stroke-linejoin="round"/>
+<path d="M792 300 L528 344 L528 784 L792 742 Z" fill="url(#right)" stroke="url(#right)" stroke-width="40" stroke-linejoin="round"/>
+<path d="M232 300 L496 344 L496 560 L232 520 Z" fill="url(#sheen)"/>
+<path d="M792 300 L528 344 L528 560 L792 520 Z" fill="url(#sheen)"/>
+<path d="M280 382 L452 410 L452 500 L280 474 Z" fill="#ffffff" fill-opacity="0.85"/>
+<path d="M280 512 L420 534 L420 552 L280 530 Z" fill="#ffffff" fill-opacity="0.45"/>
+<path d="M572 410 L744 382 L744 474 L572 500 Z" fill="#ffffff" fill-opacity="0.6"/>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="22" stroke-opacity="0.9" filter="url(#glow)"/>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="6"/>
+</svg>

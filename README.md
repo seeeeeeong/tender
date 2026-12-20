@@ -27,7 +27,7 @@ Open the Tender app on the phone, then click the Tender icon in the menu bar.
 2. Scan it with the Tender app on the phone. The code holds a one time pairing key, this Mac's id and its name; the key never travels over the network.
 3. The Mac looks for the phone on the local network, on the phone's hotspot and over USB, and finishes pairing the first time the phone proves it holds the key. The window then says **Paired with** and the phone's name.
 
-Pairing again replaces the key of a phone that was already paired. **Forget** next to a phone removes it from this Mac; pair again to use it. Paired phones (id, key, name, last known addresses, last connection) are stored in the login Keychain under `dev.seeeeeeong.tender`.
+Pairing again replaces the key of a phone that was already paired. **Forget** in a phone's **•••** menu removes it from this Mac; pair again to use it. Paired phones (id, key, name, last known addresses, last connection) are stored in the login Keychain under `dev.seeeeeeong.tender`.
 
 While a phone is streaming, a new phone finishes pairing once that stream ends.
 
@@ -40,11 +40,11 @@ Tender connects on its own: at launch and after every drop it searches for paire
 3. Addresses the phone reported last time, for example a Tailscale `100.x` address.
 4. `127.0.0.1`, for USB after `adb forward tcp:7420 tcp:7420`.
 
-- The status line shows the phone's name, the route, the stream size and the latency median and p95 while streaming.
-- If no phone answers or the connection drops, Tender keeps retrying after 1, 2 and then every 5 seconds until you press Disconnect. Connect starts the search again.
+- The status banner at the top shows the phone's name and the latency median while streaming (green), the search (gray) or the failure reason and retry countdown (orange). **Details** adds the route, the stream size and the latency median and p95.
+- If no phone answers or the connection drops, Tender keeps retrying after 1, 2 and then every 5 seconds until you press Stop or Disconnect. Connect starts the search again.
 - The phone list shows each paired phone with Streaming, its last connection, or Never connected.
-- **Connect to an Address** takes a phone IP address (or `host:port`, the default port is 7420) for networks where discovery does not reach the phone. The phone still has to be paired. Recent addresses are listed below the field.
-- Screen Recording and Accessibility show whether they are allowed, with a button that opens the right System Settings pane. Grant both to `Tender`, not to the terminal. macOS also asks once for Local Network access, which Bonjour needs.
+- **Connect to an Address** (under **Details**) takes a phone IP address (or `host:port`, the default port is 7420) for networks where discovery does not reach the phone. The phone still has to be paired. Recent addresses are listed below the field.
+- If Screen Recording or Accessibility is missing, a warning under the banner offers a button that opens the right System Settings pane. Grant both to `Tender`, not to the terminal. macOS also asks once for Local Network access, which Bonjour needs.
 - Launch at Login starts Tender when you log in.
 
 ### Extend or mirror

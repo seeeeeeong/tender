@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>App icon, open fold</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#f2b84b}a:hover{color:#ffd27a}
+</style>
+</helmet>
+<div style="width: 740px; height: 600px; box-sizing: border-box; padding: 30px; background: linear-gradient(180deg, #f4f4f7, #e4e4ea); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #1d1d1f; display: flex; flex-direction: column; gap: 20px">
+<svg width="0" height="0" style="position: absolute">
+<defs>
+<linearGradient id="fo-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efe2"></stop><stop offset="1" stop-color="#e2d3b8"></stop></linearGradient>
+<radialGradient id="fo-light" cx="0.5" cy="0" r="0.8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.7"></stop><stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop></radialGradient>
+<linearGradient id="fo-left" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b83ff"></stop><stop offset="1" stop-color="#2a3fa8"></stop></linearGradient>
+<linearGradient id="fo-right" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a"></stop><stop offset="1" stop-color="#f08a1f"></stop></linearGradient>
+<linearGradient id="fo-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.45"></stop><stop offset="0.55" stop-color="#ffffff" stop-opacity="0"></stop></linearGradient>
+<linearGradient id="fo-dark-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2b30"></stop><stop offset="1" stop-color="#0b0b0d"></stop></linearGradient>
+<linearGradient id="fo-clear-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ecf2"></stop><stop offset="1" stop-color="#b8bfcc"></stop></linearGradient>
+<filter id="fo-blur" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="24"></feGaussianBlur></filter>
+<filter id="fo-glow" x="-200%" y="-10%" width="500%" height="120%"><feGaussianBlur stdDeviation="10"></feGaussianBlur></filter>
+<symbol id="fo-default" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" rx="228" fill="url(#fo-bg)"></rect>
+<rect width="1024" height="1024" rx="228" fill="url(#fo-light)"></rect>
+<ellipse cx="512" cy="818" rx="310" ry="44" fill="#5a3a10" fill-opacity="0.35" filter="url(#fo-blur)"></ellipse>
+<path d="M232 300 L496 344 L496 784 L232 742 Z" fill="url(#fo-left)" stroke="url(#fo-left)" stroke-width="40" stroke-linejoin="round"></path>
+<path d="M792 300 L528 344 L528 784 L792 742 Z" fill="url(#fo-right)" stroke="url(#fo-right)" stroke-width="40" stroke-linejoin="round"></path>
+<path d="M232 300 L496 344 L496 560 L232 520 Z" fill="url(#fo-sheen)"></path>
+<path d="M792 300 L528 344 L528 560 L792 520 Z" fill="url(#fo-sheen)"></path>
+<path d="M280 382 L452 410 L452 500 L280 474 Z" fill="#ffffff" fill-opacity="0.85"></path>
+<path d="M280 512 L420 534 L420 552 L280 530 Z" fill="#ffffff" fill-opacity="0.45"></path>
+<path d="M572 410 L744 382 L744 474 L572 500 Z" fill="#ffffff" fill-opacity="0.6"></path>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="22" stroke-opacity="0.9" filter="url(#fo-glow)"></line>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="6"></line>
+</symbol>
+<symbol id="fo-dark" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" rx="228" fill="url(#fo-dark-bg)"></rect>
+<path d="M232 300 L496 344 L496 784 L232 742 Z" fill="url(#fo-left)" stroke="url(#fo-left)" stroke-width="40" stroke-linejoin="round"></path>
+<path d="M792 300 L528 344 L528 784 L792 742 Z" fill="url(#fo-right)" stroke="url(#fo-right)" stroke-width="40" stroke-linejoin="round"></path>
+<path d="M280 382 L452 410 L452 500 L280 474 Z" fill="#ffffff" fill-opacity="0.7"></path>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="22" stroke-opacity="0.8" filter="url(#fo-glow)"></line>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="6"></line>
+</symbol>
+<symbol id="fo-clear" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" rx="228" fill="url(#fo-clear-bg)"></rect>
+<path d="M232 300 L496 344 L496 784 L232 742 Z" fill="#ffffff" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.45" stroke-width="40" stroke-linejoin="round"></path>
+<path d="M792 300 L528 344 L528 784 L792 742 Z" fill="#ffffff" fill-opacity="0.8" stroke="#ffffff" stroke-opacity="0.8" stroke-width="40" stroke-linejoin="round"></path>
+<line x1="512" y1="330" x2="512" y2="798" stroke="#ffffff" stroke-width="6"></line>
+</symbol>
+</defs>
+</svg>
+<div style="display: flex; gap: 34px; align-items: center">
+<svg width="220" height="220" style="filter: drop-shadow(0 16px 26px rgba(60,40,10,0.28))"><use href="#fo-default"></use></svg>
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; gap: 18px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><svg width="96" height="96" style="filter: drop-shadow(0 6px 12px rgba(0,0,0,0.2))"><use href="#fo-default"></use></svg><span style="font-size: 10px; color: #6e6e73">기본</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><svg width="96" height="96" style="filter: drop-shadow(0 6px 12px rgba(0,0,0,0.2))"><use href="#fo-dark"></use></svg><span style="font-size: 10px; color: #6e6e73">다크</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><svg width="96" height="96" style="filter: drop-shadow(0 6px 12px rgba(0,0,0,0.2))"><use href="#fo-clear"></use></svg><span style="font-size: 10px; color: #6e6e73">투명</span></div>
+</div>
+<div style="display: flex; gap: 16px; align-items: flex-end">
+<svg width="64" height="64"><use href="#fo-default"></use></svg>
+<svg width="32" height="32"><use href="#fo-default"></use></svg>
+<svg width="16" height="16"><use href="#fo-default"></use></svg>
+<span style="font-size: 10px; color: #6e6e73">64 · 32 · 16</span>
+</div>
+</div>
+</div>
+<div style="align-self: center; padding: 8px 12px; border-radius: 22px; background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 10px 30px rgba(0,0,0,0.12); display: flex; gap: 10px; align-items: center">
+<span style="width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(180deg, #6ec6ff, #2a7de1)"></span>
+<span style="width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(180deg, #ffffff, #dfe3ea)"></span>
+<span style="width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(180deg, #ffe58a, #f5c242)"></span>
+<svg width="56" height="56"><use href="#fo-default"></use></svg>
+<span style="width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(180deg, #3a3d45, #121317)"></span>
+<span style="width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(180deg, #c9ccd3, #8e939c)"></span>
+</div>
+<div style="color: #3a3a3f; font-size: 12px; line-height: 1.55">B 펼친 폴드. 우리를 향해 반쯤 펼친 폴드 한 대. 왼쪽 판은 맥의 파란 화면, 오른쪽 판은 앰버색, 가운데 접힘 선이 빛남. 빛은 위에서 아래로, 아래에 바닥 그림자. 이 앱이 "폴드용"이라는 점이 바로 보이지만 일반 폰 사용자에겐 덜 와닿을 수 있음.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":740,"height":600}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

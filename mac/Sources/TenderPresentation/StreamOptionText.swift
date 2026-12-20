@@ -8,10 +8,10 @@ public enum StreamOptionText {
         }
     }
 
-    public static func detail(for mode: StreamMode) -> String {
+    public static func subtitle(for mode: StreamMode) -> String {
         switch mode {
-        case .extend: "The phone is a separate display next to the Mac's."
-        case .mirror: "The phone shows the Mac's main display."
+        case .extend: "A second display"
+        case .mirror: "Show this Mac"
         }
     }
 
@@ -20,6 +20,14 @@ public enum StreamOptionText {
         case .larger: "Larger text"
         case .standard: "Default"
         case .moreSpace: "More space"
+        }
+    }
+
+    public static func glyphScale(for textSize: TextSize) -> Double {
+        switch textSize {
+        case .larger: 1.2
+        case .standard: 1
+        case .moreSpace: 0.8
         }
     }
 }

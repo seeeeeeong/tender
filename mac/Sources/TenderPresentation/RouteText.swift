@@ -4,11 +4,11 @@ public enum RouteText {
     public static func text(for route: PhoneRoute) -> String {
         switch route {
         case .usb:
-            return "Over USB"
+            return "USB"
         case let .address(endpoint):
-            return "Over \(EndpointText.text(for: endpoint))"
+            return EndpointText.text(for: endpoint)
         case .service:
-            return "Over the local network"
+            return "Local network"
         }
     }
 }

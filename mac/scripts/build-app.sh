@@ -16,6 +16,7 @@ bin_dir="$(swift build -c release --show-bin-path --package-path "$mac_dir")"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Tender" "$app/Contents/MacOS/Tender"
+cp "$mac_dir/packaging/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build_number/" \
     "$mac_dir/packaging/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"

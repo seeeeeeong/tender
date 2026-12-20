@@ -18,10 +18,10 @@ final class PairingPresentationTests: XCTestCase {
     )
 
     func testRouteText() {
-        XCTAssertEqual(RouteText.text(for: .usb), "Over USB")
-        XCTAssertEqual(RouteText.text(for: .address(ViewerEndpoint(host: "172.20.10.1"))), "Over 172.20.10.1")
-        XCTAssertEqual(RouteText.text(for: .address(ViewerEndpoint(host: "fd7a::1", port: 7421))), "Over [fd7a::1]:7421")
-        XCTAssertEqual(RouteText.text(for: .service(name: "Fold", domain: "local.")), "Over the local network")
+        XCTAssertEqual(RouteText.text(for: .usb), "USB")
+        XCTAssertEqual(RouteText.text(for: .address(ViewerEndpoint(host: "172.20.10.1"))), "172.20.10.1")
+        XCTAssertEqual(RouteText.text(for: .address(ViewerEndpoint(host: "fd7a::1", port: 7421))), "[fd7a::1]:7421")
+        XCTAssertEqual(RouteText.text(for: .service(name: "Fold", domain: "local.")), "Local network")
     }
 
     func testPhoneRowNeverConnected() {
@@ -30,6 +30,14 @@ final class PairingPresentationTests: XCTestCase {
         XCTAssertEqual(row.name, "Fold")
         XCTAssertEqual(row.detail, "Never connected")
         XCTAssertFalse(row.isStreaming)
+        XCTAssertTrue(row.offersConnect)
+    }
+
+    func testPhoneRowOffersConnectOnlyWhenSettled() {
+        let failed = ConnectionState.failed(.pairedPhones, reason: "x", retryAt: now)
+
+        XCTAssertTrue(PairedPhoneRow(phone: fold, state: failed, now: now).offersConnect)
+        XCTAssertFalse(PairedPhoneRow(phone: fold, state: .connecting(.pairedPhones), now: now).offersConnect)
     }
 
     func testPhoneRowElapsedTime() {
@@ -49,6 +57,7 @@ final class PairingPresentationTests: XCTestCase {
         let row = PairedPhoneRow(phone: fold, state: state, now: now)
 
         XCTAssertTrue(row.isStreaming)
+        XCTAssertFalse(row.offersConnect)
         XCTAssertEqual(row.detail, "Streaming")
     }
 
