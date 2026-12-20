@@ -25,6 +25,20 @@
 - Docs and developer facing messages are in English.
 - Development runs of `tender-cli` can set `TENDER_KEYCHAIN_SERVICE` to keep their pairings out of the app's Keychain items.
 
+## Development
+
+`tender-cli` is the development composition root: test windows, protocol tracing and pairing without the app.
+
+```bash
+cd mac && swift build
+.build/debug/tender-cli pair
+.build/debug/tender-cli stream [--host IP] [--mirror] [--text larger|default|more-space] [--motion | --typing] [--trace]
+.build/debug/tender-cli phones
+.build/debug/tender-cli forget <phone id>
+```
+
+Set `TENDER_KEYCHAIN_SERVICE` to keep development pairings apart from the app's. `docs/` and `design/` are local notes and mockups and are not committed.
+
 ## Verify
 
 ```bash
