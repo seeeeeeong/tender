@@ -14,3 +14,7 @@ mac/build/
 android/keystore.properties
 *.jks
 *.keystore
+
+docs/
+.vscode/
+*.swp

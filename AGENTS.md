@@ -14,7 +14,7 @@
   - `TenderCLI`: development composition root.
   - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives. `scripts/make-icon.sh` renders `packaging/AppIcon.svg` into the checked in `packaging/AppIcon.icns` (needs `rsvg-convert`).
 - `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network` (Android libraries), `app` (composition root).
-- `docs/protocol.md` and `protocol-vectors/`: the wire protocol. Both test suites check the vectors.
+- `protocol-vectors/`: wire protocol samples that both test suites check. The prose spec lives in `docs/protocol.md`, kept locally and not committed.
 
 ## Rules
 
