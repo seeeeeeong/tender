@@ -75,6 +75,7 @@ class ViewerActivity : Activity() {
         }
         composition.start()
         render(viewerState)
+        if (composition.pairings().isEmpty()) scanner.prepare()
     }
 
     override fun onStart() {
@@ -165,10 +166,12 @@ class ViewerActivity : Activity() {
     }
 
     private fun scanPairingCode() {
-        scanner.scan(
-            onScanned = ::pair,
-            onFailure = { error -> toast(getString(R.string.scanner_failed, error.localizedMessage ?: error.javaClass.simpleName)) },
-        )
+        scanner.scan(onScanned = ::pair, onProblem = { problem -> toast(textOf(problem)) })
+    }
+
+    private fun textOf(problem: ScannerProblem): String = when (problem) {
+        ScannerProblem.StillDownloading -> getString(R.string.scanner_downloading)
+        is ScannerProblem.Failed -> getString(R.string.scanner_failed, problem.reason)
     }
 
     private fun pair(uri: String) {

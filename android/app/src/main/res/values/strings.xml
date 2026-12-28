@@ -25,6 +25,7 @@
     <string name="paired_with">Paired with %1$s</string>
     <string name="pairing_invalid">That QR code is not a Tender pairing code.</string>
     <string name="pairing_save_failed">Cannot save the pairing.</string>
+    <string name="scanner_downloading">Google Play is still getting the scanner. Try again in a moment.</string>
     <string name="scanner_failed">Cannot open the code scanner: %1$s</string>
     <string name="controls_open">Show controls</string>
     <string name="controls_close">Hide controls</string>
