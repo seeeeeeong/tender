@@ -12,8 +12,8 @@
   - `TenderPresentation`: UI independent presentation logic for the menu (status banner and tone, connection details, mode tiles and text size segments, endpoint parsing, shortcut hint, phone rows and the permission notice). Depends on `TenderApplication` and `TenderDomain` only.
   - `TenderApp`: the menu bar app (SwiftUI `MenuBarExtra`), the production composition root. Views stay thin; logic goes to `TenderPresentation` or `TenderApplication`.
   - `TenderCLI`: development composition root.
-  - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives. `scripts/make-icon.sh` renders `packaging/AppIcon.svg` into the checked in `packaging/AppIcon.icns` (needs `rsvg-convert`).
-- `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network` (Android libraries), `app` (composition root).
+  - `scripts/build-app.sh`, `packaging/`, `VERSION`: builds and signs `build/Tender.app`. `VERSION` is the only place the app version lives. `scripts/make-icon.sh` renders `packaging/AppIcon.svg` into the checked in `packaging/AppIcon.icns` (needs `rsvg-convert`). `scripts/notarize.sh` builds, signs and notarizes `build/Tender-<version>.dmg`; it needs `TENDER_NOTARY_PROFILE`, a profile saved with `xcrun notarytool store-credentials`.
+- `android/`: Android side. Gradle modules `core/protocol`, `core/domain`, `core/application` (pure Kotlin JVM), `adapters/decoder`, `adapters/transport`, `adapters/pairing`, `adapters/network` (Android libraries), `app` (composition root). `e2e/emulator.sh` runs in CI: it opens the release APK on an emulator, has an unknown Mac turned away and saves pictures. The release key is read from `keystore.properties`, which is never committed.
 - `protocol-vectors/`: wire protocol samples that both test suites check. The prose spec lives in `docs/protocol.md`, kept locally and not committed.
 
 ## Rules
