@@ -9,8 +9,8 @@ Tender adds a virtual display to the Mac and streams it to an Android phone, so 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/menu-dark.png">
-    <img src=".github/readme/menu.png" width="348" alt="Tender's menu on the Mac: streaming to a Galaxy Z Fold8 at 28 ms, with Extend and Mirror to choose from, the text size, and the shortcuts that move a window to the phone and back.">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.png">
+    <img src=".github/readme/hero.png" width="620" alt="On the left, Tender's menu on the Mac: streaming to a Galaxy Z Fold8 at 28 ms, with Extend and Mirror to choose from. On the right, the phone shows two sample windows: a list of what touch does, and a terminal.">
   </picture>
 </p>
 
