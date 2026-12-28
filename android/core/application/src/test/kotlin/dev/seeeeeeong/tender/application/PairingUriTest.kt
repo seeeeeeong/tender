@@ -46,7 +46,7 @@ class PairingUriTest {
 
     @Test
     fun acceptsUnencodedUnicodeName() {
-        assertEquals("이신성의 Mac", PairingUri.parse(uri(name = "이신성의 Mac"))?.macName)
+        assertEquals("서재의 Mac", PairingUri.parse(uri(name = "서재의 Mac"))?.macName)
     }
 
     @Test

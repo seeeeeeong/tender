@@ -30,10 +30,10 @@ final class PairingTests: XCTestCase {
     func testInvitationURIUsesBase64URLAndEncodesNonASCIINames() {
         let key = PairingKey(bytes: Data(repeating: 0xFB, count: 32))!
 
-        let uri = PairingInvitation(macID: macID, key: key, macName: "이신성의 Mac&Co").uri
+        let uri = PairingInvitation(macID: macID, key: key, macName: "서재의 Mac&Co").uri
 
         XCTAssertTrue(uri.contains("key=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&"))
-        XCTAssertTrue(uri.hasSuffix("name=%EC%9D%B4%EC%8B%A0%EC%84%B1%EC%9D%98%20Mac%26Co"))
+        XCTAssertTrue(uri.hasSuffix("name=%EC%84%9C%EC%9E%AC%EC%9D%98%20Mac%26Co"))
     }
 
     func testCredentialsPreferTheKnownKeyThenPendingKeys() {
