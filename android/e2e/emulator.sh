@@ -68,6 +68,7 @@ never_crashed() {
 mkdir -p "$ARTIFACTS"
 adb install "$APK" >/dev/null
 adb forward "tcp:$PORT" "tcp:$PORT" >/dev/null
+adb shell settings put secure immersive_mode_confirmations confirmed
 open_app
 eventually "a new phone asks to be paired" shows "Pair with your Mac"
 picture not-paired
