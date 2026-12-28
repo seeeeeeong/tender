@@ -66,6 +66,10 @@ Uses a private macOS API, so a macOS update can break it and it cannot ship on t
 
 **Why a phone app and not a browser?** Browsers cannot decode video on a plain local address, and a native decoder keeps latency low.
 
+## Also by the author
+
+[skiff](https://github.com/seeeeeeong/skiff) sends files and text between a Mac and a phone's browser, and [Tetherless](https://github.com/seeeeeeong/tetherless) lets a computer on an Android phone's hotspot use the phone's own data.
+
 ## License
 
 [MIT](LICENSE). Build instructions and code layout are in [AGENTS.md](AGENTS.md).
