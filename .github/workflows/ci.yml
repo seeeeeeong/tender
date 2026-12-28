@@ -58,6 +58,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          cores: 4
           disable-animations: true
           script: android/e2e/emulator.sh
       - uses: actions/upload-artifact@v4

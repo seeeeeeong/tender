@@ -35,14 +35,24 @@ window() {
   adb exec-out cat /sdcard/window.xml | tr '>' '\n'
 }
 
+tap() {
+  local left top right bottom
+  read -r left top right bottom < <(window | sed -nE "s/.*text=\"$1\".*bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\".*/\1 \2 \3 \4/p") || return 1
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+
+wait_for_a_slow_launcher() {
+  tap "Wait" || true
+}
+
 shows() {
+  wait_for_a_slow_launcher
   [[ $(window) == *"text=\"$1\""* ]]
 }
 
-tap() {
-  local left top right bottom
-  read -r left top right bottom < <(window | sed -nE "s/.*text=\"$1\".*bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\".*/\1 \2 \3 \4/p")
-  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+press() {
+  wait_for_a_slow_launcher
+  tap "$1"
 }
 
 open_app() {
@@ -73,7 +83,7 @@ open_app
 eventually "a new phone asks to be paired" shows "Pair with your Mac"
 picture not-paired
 eventually "a Mac that was never paired is turned away" turns_away_an_unknown_mac
-tap "Scan pairing code"
+eventually "the pairing button can be pressed" press "Scan pairing code"
 sleep 5
 picture scanner
 eventually "it survives opening the code scanner" runs
