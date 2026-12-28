@@ -19,3 +19,4 @@ docs/
 .vscode/
 *.swp
 design/
+android/e2e/artifacts/
